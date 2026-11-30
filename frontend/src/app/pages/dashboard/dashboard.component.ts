@@ -13,11 +13,25 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
     <div class="dashboard-header">
       <div>
         <h2>Panel de Consulta y Priorización Explicable</h2>
-        <p>Análisis #{{ analysisId }} — Comparación entre SecureGraph Score y Severidad CVSS estándar</p>
+        <p>
+          @if (analysisId > 0) {
+            Análisis #{{ analysisId }} — Comparación entre SecureGraph Score y Severidad CVSS estándar
+          } @else {
+            Comparación entre SecureGraph Score y Severidad CVSS estándar
+          }
+        </p>
       </div>
       <div class="header-actions">
-        <a routerLink="/grafo" class="btn btn-outline">Explorar en Grafo</a>
-        <button class="btn btn-primary" (click)="exportarReporteJson()">Exportar Informe JSON</button>
+        <a
+          routerLink="/grafo"
+          [queryParams]="analysisId > 0 ? { analysisId: analysisId } : null"
+          class="btn btn-outline"
+        >
+          Explorar en Grafo
+        </a>
+        <button class="btn btn-primary" [disabled]="analysisId <= 0" (click)="exportarReporteJson()">
+          Exportar Informe JSON
+        </button>
       </div>
     </div>
 
@@ -80,7 +94,12 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
     </div>
 
     @if (loading()) {
-      <div class="card state-box">Cargando hallazgos del análisis #{{ analysisId }}...</div>
+      <div class="card state-box">Cargando hallazgos del análisis...</div>
+    } @else if (noAnalysisAvailable()) {
+      <div class="card state-box">
+        <p>Aún no hay análisis registrados en el servidor. Importa un archivo SBOM CycloneDX para comenzar.</p>
+        <a routerLink="/carga-sbom" class="btn btn-primary">Importar SBOM CycloneDX</a>
+      </div>
     } @else if (errorMessage()) {
       <div class="card state-box state-error">
         <p>{{ errorMessage() }}</p>
@@ -117,16 +136,16 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
               <td><code>{{ item.component }}</code></td>
               <td>{{ item.version }}</td>
               <td>
-                <div>{{ item.cveId }}</div>
+                <div>{{ item.cveId || 'Sin alias CVE' }}</div>
                 <small class="muted">{{ item.vulnerabilityId }}</small>
               </td>
               <td>
                 {{ item.direct ? 'Directa' : 'Transitiva' }}
-                <small class="muted">(Profundidad {{ item.depth }})</small>
+                <small class="muted">(Profundidad {{ item.depth ?? 'N/A' }})</small>
               </td>
               <td>
                 <span class="badge" [ngClass]="'badge-' + item.severity.toLowerCase()">
-                  {{ item.severity }} ({{ item.cvss | number:'1.1-1' }})
+                  {{ item.severity }} ({{ item.cvss !== null ? (item.cvss | number:'1.1-1') : 'N/A' }})
                 </span>
               </td>
               <td>
@@ -285,18 +304,42 @@ export class DashboardComponent implements OnInit {
   readonly ordenActual = signal<'score' | 'cvss'>('score');
   readonly filtroSeveridad = signal<string>('');
   readonly loading = signal<boolean>(false);
+  readonly noAnalysisAvailable = signal<boolean>(false);
   readonly errorMessage = signal<string>('');
 
   ngOnInit(): void {
     const queryAnalysisId = Number(this.route.snapshot.queryParamMap.get('analysisId'));
     if (queryAnalysisId > 0) {
       this.analysisId = queryAnalysisId;
+      this.cargarDatos();
+      return;
     }
-    this.cargarDatos();
+
+    this.loading.set(true);
+    this.dataService.resolveLatestAnalysisId().subscribe({
+      next: (resolvedId) => {
+        if (resolvedId === null) {
+          this.analysisId = 0;
+          this.loading.set(false);
+          this.noAnalysisAvailable.set(true);
+          return;
+        }
+        this.analysisId = resolvedId;
+        this.cargarDatos();
+      },
+      error: () => {
+        this.loading.set(false);
+        this.errorMessage.set(
+          'No se pudieron obtener los hallazgos del análisis. Verifica que el backend esté activo o cambia a Modo Mock.'
+        );
+      }
+    });
   }
 
   cargarDatos(): void {
+    if (this.analysisId <= 0) return;
     this.loading.set(true);
+    this.noAnalysisAvailable.set(false);
     this.errorMessage.set('');
     this.dataService
       .getHallazgos(this.analysisId, this.ordenActual(), this.filtroSeveridad())
