@@ -1,4 +1,4 @@
-export type SeverityLevel = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
+export type SeverityLevel = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE' | 'UNKNOWN';
 
 export interface HealthResponse {
   status: string;
@@ -33,13 +33,13 @@ export interface AnalysisSummary {
 export interface FindingItem {
   id: number;
   vulnerabilityId: string;
-  cveId: string;
+  cveId: string | null;
   component: string;
   version: string;
-  cvss: number;
+  cvss: number | null;
   severity: SeverityLevel;
   direct: boolean;
-  depth: number;
+  depth: number | null;
   secureGraphScore: number;
   reasons: string[];
 }

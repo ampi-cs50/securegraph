@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
-import { delay } from 'rxjs/operators';
+import { delay, map } from 'rxjs/operators';
 import {
   AnalysisSummary,
   CreateProyectoRequest,
@@ -210,7 +210,9 @@ export class SecureGraphDataService {
     if (this.useMockMode()) {
       const items = [...this.mockFindingsResponse.findings]
         .filter((f) => !severidad || f.severity === severidad)
-        .sort((a, b) => (orden === 'cvss' ? b.cvss - a.cvss : b.secureGraphScore - a.secureGraphScore));
+        .sort((a, b) =>
+          orden === 'cvss' ? (b.cvss ?? -1) - (a.cvss ?? -1) : b.secureGraphScore - a.secureGraphScore
+        );
 
       return of({
         analysisId,
@@ -226,6 +228,20 @@ export class SecureGraphDataService {
     return this.http.get<FindingsResponse>(`${this.baseUrl}/analisis/${analysisId}/hallazgos`, { params });
   }
 
+  resolveLatestAnalysisId(): Observable<number | null> {
+    if (this.useMockMode()) {
+      return of(42);
+    }
+    return this.getProyectos().pipe(
+      map((proyectos) => {
+        const ids = proyectos
+          .map((p) => p.ultimoAnalisisId)
+          .filter((id): id is number => typeof id === 'number' && id > 0);
+        return ids.length > 0 ? Math.max(...ids) : null;
+      })
+    );
+  }
+
   getGrafo(analysisId: number): Observable<GraphResponse> {
     if (this.useMockMode()) {
       return of(this.mockGraphResponse).pipe(delay(150));
@@ -236,7 +252,7 @@ export class SecureGraphDataService {
   getReporte(analysisId: number, orden: 'score' | 'cvss' = 'score'): Observable<ReportResponse> {
     if (this.useMockMode()) {
       const sortedFindings = [...this.mockFindingsResponse.findings].sort((a, b) =>
-        orden === 'cvss' ? b.cvss - a.cvss : b.secureGraphScore - a.secureGraphScore
+        orden === 'cvss' ? (b.cvss ?? -1) - (a.cvss ?? -1) : b.secureGraphScore - a.secureGraphScore
       );
       return of({
         analysisId,
