@@ -112,14 +112,18 @@ export class SecureGraphDataService {
       { id: 'mod-root', label: 'facturacion-core-service (Root)', type: 'MODULE', vulnerable: false, severity: 'NONE' },
       { id: 'dep-1', label: 'log4j-core:2.14.1', type: 'DEPENDENCY', vulnerable: true, severity: 'CRITICAL' },
       { id: 'dep-2', label: 'spring-boot-starter:3.1.0', type: 'DEPENDENCY', vulnerable: false, severity: 'NONE' },
+      { id: 'dep-5', label: 'spring-boot-autoconfigure:3.1.0', type: 'DEPENDENCY', vulnerable: false, severity: 'NONE' },
       { id: 'dep-3', label: 'snakeyaml:1.30', type: 'DEPENDENCY', vulnerable: true, severity: 'HIGH' },
-      { id: 'dep-4', label: 'jackson-databind:2.13.4.2', type: 'DEPENDENCY', vulnerable: true, severity: 'MEDIUM' }
+      { id: 'dep-4', label: 'jackson-databind:2.13.4.2', type: 'DEPENDENCY', vulnerable: true, severity: 'MEDIUM' },
+      { id: 'dep-6', label: 'slf4j-api:2.0.7', type: 'DEPENDENCY', vulnerable: false, severity: 'NONE' }
     ],
     edges: [
       { source: 'mod-root', target: 'dep-1', relation: 'DIRECT' },
       { source: 'mod-root', target: 'dep-2', relation: 'DIRECT' },
-      { source: 'dep-2', target: 'dep-3', relation: 'TRANSITIVE' },
-      { source: 'dep-2', target: 'dep-4', relation: 'TRANSITIVE' }
+      { source: 'mod-root', target: 'dep-6', relation: 'DIRECT' },
+      { source: 'dep-2', target: 'dep-4', relation: 'TRANSITIVE' },
+      { source: 'dep-2', target: 'dep-5', relation: 'TRANSITIVE' },
+      { source: 'dep-5', target: 'dep-3', relation: 'TRANSITIVE' }
     ]
   };
 
