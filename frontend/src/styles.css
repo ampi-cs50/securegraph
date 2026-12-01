@@ -100,3 +100,10 @@ body {
   border: 0.0625rem solid var(--low);
 }
 
+.badge-none,
+.badge-unknown {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border: 0.0625rem solid #64748b;
+}
+

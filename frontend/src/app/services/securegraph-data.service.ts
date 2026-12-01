@@ -79,11 +79,11 @@ export class SecureGraphDataService {
         severity: 'HIGH',
         direct: false,
         depth: 3,
-        secureGraphScore: 62.0,
+        secureGraphScore: 52.0,
         reasons: [
           'Dependencia transitiva de nivel 3',
           'Severidad CVSS elevada (7.5)',
-          'Penalización de prioridad por lejanía del nodo raíz'
+          'Penalización fuerte de prioridad por lejanía del nodo raíz'
         ]
       },
       {
@@ -96,11 +96,11 @@ export class SecureGraphDataService {
         severity: 'MEDIUM',
         direct: false,
         depth: 2,
-        secureGraphScore: 54.0,
+        secureGraphScore: 68.0,
         reasons: [
-          'Dependencia transitiva de nivel 2 a través de spring-boot-starter',
-          'Severidad CVSS media (5.9)',
-          'Alcance de compilación y ejecución estándar'
+          'Dependencia transitiva cercana (nivel 2) a través de spring-boot-starter',
+          'Severidad CVSS media (5.9) con exposición directa en deserialización HTTP',
+          'Priorizada sobre dependencias más profundas por cercanía al módulo raíz'
         ]
       }
     ]
@@ -210,9 +210,13 @@ export class SecureGraphDataService {
     if (this.useMockMode()) {
       const items = [...this.mockFindingsResponse.findings]
         .filter((f) => !severidad || f.severity === severidad)
-        .sort((a, b) =>
-          orden === 'cvss' ? (b.cvss ?? -1) - (a.cvss ?? -1) : b.secureGraphScore - a.secureGraphScore
-        );
+        .sort((a, b) => {
+          const diff =
+            orden === 'cvss'
+              ? (b.cvss ?? -1) - (a.cvss ?? -1)
+              : b.secureGraphScore - a.secureGraphScore;
+          return diff !== 0 ? diff : a.id - b.id;
+        });
 
       return of({
         analysisId,
