@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SecureGraphDataService } from '../../services/securegraph-data.service';
-import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
+import { AnalysisSummary, FindingItem, ReportResponse } from '../../models/securegraph.models';
 
 interface ComparedFinding {
   item: FindingItem;
@@ -36,11 +36,64 @@ interface ComparedFinding {
         >
           Explorar en Grafo
         </a>
-        <button class="btn btn-primary" [disabled]="analysisId <= 0" (click)="exportarReporteJson()">
-          Exportar Informe JSON
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="analysisId <= 0 || loading() || exporting()"
+          (click)="exportarReporteJson()"
+        >
+          {{ exporting() ? 'Generando Informe JSON...' : 'Exportar Informe JSON' }}
         </button>
       </div>
     </div>
+
+    @if (exportError()) {
+      <div class="export-alert export-alert-error">
+        <span>{{ exportError() }}</span>
+        <button type="button" class="btn btn-outline btn-clear" (click)="exportError.set('')">
+          Cerrar
+        </button>
+      </div>
+    }
+
+    @if (lastExportedReport(); as exported) {
+      <div class="export-alert export-alert-success">
+        <div class="export-alert-info">
+          <strong>Informe técnico exportado:</strong>
+          <code>{{ exported.filename }}</code>
+          <span class="export-meta">
+            Proyecto: <strong>{{ exported.report.projectName }}</strong> ·
+            Formato: {{ exported.report.sbomFormat }} ·
+            Criterio: <strong>{{ exported.report.orderingCriterion.toUpperCase() }}</strong> ·
+            Hallazgos: {{ exported.report.findings.length }}
+          </span>
+        </div>
+        <div class="export-alert-actions">
+          <button
+            type="button"
+            class="btn btn-outline btn-clear"
+            (click)="showReportPreview.set(!showReportPreview())"
+          >
+            {{ showReportPreview() ? 'Ocultar JSON' : 'Previsualizar JSON' }}
+          </button>
+          <button type="button" class="btn btn-outline btn-clear" (click)="cerrarAvisoExportacion()">
+            Cerrar
+          </button>
+        </div>
+      </div>
+
+      @if (showReportPreview()) {
+        <div class="card json-preview-card">
+          <div class="json-preview-header">
+            <span>Vista previa consolidada — <code>GET /api/analisis/{{ analysisId }}/reporte?orden={{ exported.report.orderingCriterion }}</code></span>
+            <button type="button" class="btn btn-outline btn-clear" (click)="copiarReportePortapapeles()">
+              {{ copiedJson() ? 'Copiado' : 'Copiar JSON' }}
+            </button>
+          </div>
+          <pre class="json-preview-pre"><code>{{ exported.formattedJson }}</code></pre>
+        </div>
+      }
+    }
 
     @if (summary(); as s) {
       <div class="metrics-grid">
@@ -273,6 +326,75 @@ interface ComparedFinding {
     .header-actions {
       display: flex;
       gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .export-alert {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      margin-bottom: 1rem;
+      font-size: 0.83rem;
+    }
+    .export-alert-success {
+      background: rgba(16, 185, 129, 0.12);
+      border: 0.0625rem solid rgba(16, 185, 129, 0.45);
+      color: #d1fae5;
+    }
+    .export-alert-error {
+      background: rgba(239, 68, 68, 0.12);
+      border: 0.0625rem solid var(--critical);
+      color: #fca5a5;
+    }
+    .export-alert-info {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .export-alert-info code {
+      background: rgba(15, 23, 42, 0.75);
+      padding: 0.15rem 0.45rem;
+      border-radius: 0.25rem;
+      color: #6ee7b7;
+      font-size: 0.78rem;
+    }
+    .export-meta {
+      color: #cbd5e1;
+      font-size: 0.78rem;
+    }
+    .export-alert-actions {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .json-preview-card {
+      margin-bottom: 1.25rem;
+      background: #0b1120;
+    }
+    .json-preview-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.65rem;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+    .json-preview-pre {
+      max-height: 18rem;
+      overflow: auto;
+      padding: 0.85rem;
+      border-radius: 0.375rem;
+      background: #0f172a;
+      border: 0.0625rem solid var(--border-color);
+      font-size: 0.75rem;
+      line-height: 1.4;
+      color: #e2e8f0;
     }
     .metrics-grid {
       display: grid;
@@ -511,6 +633,15 @@ export class DashboardComponent implements OnInit {
   readonly loading = signal<boolean>(false);
   readonly noAnalysisAvailable = signal<boolean>(false);
   readonly errorMessage = signal<string>('');
+  readonly exporting = signal<boolean>(false);
+  readonly exportError = signal<string>('');
+  readonly showReportPreview = signal<boolean>(false);
+  readonly copiedJson = signal<boolean>(false);
+  readonly lastExportedReport = signal<{
+    filename: string;
+    report: ReportResponse;
+    formattedJson: string;
+  } | null>(null);
 
   readonly otroCriterioLabel = computed(() =>
     this.ordenActual() === 'score' ? 'CVSS' : 'Score'
@@ -622,14 +753,52 @@ export class DashboardComponent implements OnInit {
   }
 
   exportarReporteJson(): void {
-    this.dataService.getReporte(this.analysisId, this.ordenActual()).subscribe((reporte) => {
-      const blob = new Blob([JSON.stringify(reporte, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `securegraph-reporte-analisis-${this.analysisId}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+    if (this.analysisId <= 0 || this.exporting()) return;
+
+    const criterio = this.ordenActual();
+    this.exporting.set(true);
+    this.exportError.set('');
+    this.copiedJson.set(false);
+
+    this.dataService.getReporte(this.analysisId, criterio).subscribe({
+      next: (reporte) => {
+        const formattedJson = JSON.stringify(reporte, null, 2);
+        const criterioArchivo = (reporte.orderingCriterion || criterio).toLowerCase();
+        const filename = `securegraph-reporte-analisis-${this.analysisId}-${criterioArchivo}.json`;
+
+        const blob = new Blob([formattedJson], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+        URL.revokeObjectURL(url);
+
+        this.lastExportedReport.set({ filename, report: reporte, formattedJson });
+        this.exporting.set(false);
+      },
+      error: () => {
+        this.exporting.set(false);
+        this.exportError.set(
+          'No se pudo generar el informe técnico JSON. Verifica la conexión con el servidor o intenta nuevamente.'
+        );
+      }
+    });
+  }
+
+  cerrarAvisoExportacion(): void {
+    this.lastExportedReport.set(null);
+    this.showReportPreview.set(false);
+    this.copiedJson.set(false);
+  }
+
+  copiarReportePortapapeles(): void {
+    const exported = this.lastExportedReport();
+    if (!exported || !navigator.clipboard) return;
+    navigator.clipboard.writeText(exported.formattedJson).then(() => {
+      this.copiedJson.set(true);
     });
   }
 }
