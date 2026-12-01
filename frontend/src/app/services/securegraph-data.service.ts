@@ -259,12 +259,17 @@ export class SecureGraphDataService {
 
   getReporte(analysisId: number, orden: 'score' | 'cvss' = 'score'): Observable<ReportResponse> {
     if (this.useMockMode()) {
-      const sortedFindings = [...this.mockFindingsResponse.findings].sort((a, b) =>
-        orden === 'cvss' ? (b.cvss ?? -1) - (a.cvss ?? -1) : b.secureGraphScore - a.secureGraphScore
-      );
+      const matchedProject = this.mockProjects.find((p) => p.ultimoAnalisisId === analysisId);
+      const sortedFindings = [...this.mockFindingsResponse.findings].sort((a, b) => {
+        const diff =
+          orden === 'cvss'
+            ? (b.cvss ?? -1) - (a.cvss ?? -1)
+            : b.secureGraphScore - a.secureGraphScore;
+        return diff !== 0 ? diff : a.id - b.id;
+      });
       return of({
         analysisId,
-        projectName: 'facturacion-core-service',
+        projectName: matchedProject?.nombre ?? 'facturacion-core-service',
         sbomFormat: 'CycloneDX-JSON',
         generatedAt: new Date().toISOString(),
         orderingCriterion: orden,
