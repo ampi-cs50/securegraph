@@ -1,9 +1,16 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SecureGraphDataService } from '../../services/securegraph-data.service';
 import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
+
+interface ComparedFinding {
+  item: FindingItem;
+  currentRank: number;
+  otherRank: number;
+  rankDelta: number;
+}
 
 @Component({
   selector: 'app-dashboard',
@@ -41,22 +48,51 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
           <span>Total Componentes</span>
           <strong>{{ s.components }}</strong>
         </div>
-        <div class="card metric-card">
+        <button
+          type="button"
+          class="card metric-card metric-filter"
+          [class.metric-active]="filtroSeveridad() === ''"
+          (click)="cambiarSeveridad('')"
+        >
           <span>Hallazgos Detectados</span>
           <strong>{{ s.vulnerabilities }}</strong>
-        </div>
-        <div class="card metric-card critical">
+        </button>
+        <button
+          type="button"
+          class="card metric-card metric-filter critical"
+          [class.metric-active]="filtroSeveridad() === 'CRITICAL'"
+          (click)="alternarSeveridad('CRITICAL')"
+        >
           <span>Críticas (CRITICAL)</span>
           <strong>{{ s.critical }}</strong>
-        </div>
-        <div class="card metric-card high">
+        </button>
+        <button
+          type="button"
+          class="card metric-card metric-filter high"
+          [class.metric-active]="filtroSeveridad() === 'HIGH'"
+          (click)="alternarSeveridad('HIGH')"
+        >
           <span>Altas (HIGH)</span>
           <strong>{{ s.high }}</strong>
-        </div>
-        <div class="card metric-card medium">
+        </button>
+        <button
+          type="button"
+          class="card metric-card metric-filter medium"
+          [class.metric-active]="filtroSeveridad() === 'MEDIUM'"
+          (click)="alternarSeveridad('MEDIUM')"
+        >
           <span>Medias (MEDIUM)</span>
           <strong>{{ s.medium }}</strong>
-        </div>
+        </button>
+        <button
+          type="button"
+          class="card metric-card metric-filter low"
+          [class.metric-active]="filtroSeveridad() === 'LOW'"
+          (click)="alternarSeveridad('LOW')"
+        >
+          <span>Bajas (LOW)</span>
+          <strong>{{ s.low }}</strong>
+        </button>
       </div>
     }
 
@@ -82,16 +118,51 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
       </div>
 
       <div class="control-group">
-        <label>Filtrar Severidad:</label>
-        <select [ngModel]="filtroSeveridad()" (ngModelChange)="cambiarSeveridad($event)">
+        <label for="severityFilter">Filtrar Severidad:</label>
+        <select id="severityFilter" [ngModel]="filtroSeveridad()" (ngModelChange)="cambiarSeveridad($event)">
           <option value="">Todas las severidades</option>
           <option value="CRITICAL">CRITICAL</option>
           <option value="HIGH">HIGH</option>
           <option value="MEDIUM">MEDIUM</option>
           <option value="LOW">LOW</option>
+          <option value="UNKNOWN">UNKNOWN</option>
+          <option value="NONE">NONE</option>
         </select>
+        @if (filtroSeveridad()) {
+          <button type="button" class="btn btn-outline btn-clear" (click)="cambiarSeveridad('')">
+            Limpiar filtro
+          </button>
+        }
       </div>
     </div>
+
+    @if (!loading() && !noAnalysisAvailable() && !errorMessage() && comparedFindings().length > 0) {
+      <div class="comparison-banner">
+        <div class="comparison-summary">
+          <span class="criterion-tag">
+            Orden activo: {{ ordenActual() === 'score' ? 'SecureGraph Score (Contextual)' : 'Severidad CVSS Pura' }}
+          </span>
+          <span class="comparison-count">
+            Mostrando <strong>{{ comparedFindings().length }}</strong>
+            {{ comparedFindings().length === 1 ? 'hallazgo' : 'hallazgos' }}
+            @if (filtroSeveridad()) {
+              (filtro: <strong>{{ filtroSeveridad() }}</strong>)
+            }
+          </span>
+        </div>
+        <div class="comparison-highlight">
+          @if (reorderedCount() > 0) {
+            <span class="delta-badge delta-up">
+              {{ reorderedCount() }} de {{ comparedFindings().length }} cambian de prioridad entre Score y CVSS
+            </span>
+          } @else {
+            <span class="delta-badge delta-same">
+              El orden coincide entre SecureGraph Score y CVSS para esta vista
+            </span>
+          }
+        </div>
+      </div>
+    }
 
     @if (loading()) {
       <div class="card state-box">Cargando hallazgos del análisis...</div>
@@ -105,7 +176,7 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
         <p>{{ errorMessage() }}</p>
         <button class="btn btn-outline" (click)="cargarDatos()">Reintentar</button>
       </div>
-    } @else if (findings().length === 0) {
+    } @else if (comparedFindings().length === 0) {
       <div class="card state-box">
         @if (filtroSeveridad()) {
           <p>No hay hallazgos de severidad {{ filtroSeveridad() }} en este análisis.</p>
@@ -115,54 +186,77 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
         }
       </div>
     } @else {
-    <div class="card table-wrapper">
-      <table>
-        <thead>
-          <tr>
-            <th>Prioridad</th>
-            <th>Componente Maven</th>
-            <th>Versión</th>
-            <th>Identificador (CVE / OSV)</th>
-            <th>Relación / Nivel</th>
-            <th>CVSS</th>
-            <th>SecureGraph Score</th>
-            <th>Explicación de Factores</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (item of findings(); track item.id; let idx = $index) {
+      <div class="card table-wrapper">
+        <table>
+          <thead>
             <tr>
-              <td><strong>#{{ idx + 1 }}</strong></td>
-              <td><code>{{ item.component }}</code></td>
-              <td>{{ item.version }}</td>
-              <td>
-                <div>{{ item.cveId || 'Sin alias CVE' }}</div>
-                <small class="muted">{{ item.vulnerabilityId }}</small>
-              </td>
-              <td>
-                {{ item.direct ? 'Directa' : 'Transitiva' }}
-                <small class="muted">(Profundidad {{ item.depth ?? 'N/A' }})</small>
-              </td>
-              <td>
-                <span class="badge" [ngClass]="'badge-' + item.severity.toLowerCase()">
-                  {{ item.severity }} ({{ item.cvss !== null ? (item.cvss | number:'1.1-1') : 'N/A' }})
-                </span>
-              </td>
-              <td>
-                <span class="score-pill">{{ item.secureGraphScore | number:'1.1-1' }} / 100</span>
-              </td>
-              <td>
-                <ul class="reasons-list">
-                  @for (reason of item.reasons; track reason) {
-                    <li>{{ reason }}</li>
-                  }
-                </ul>
-              </td>
+              <th>Prioridad / Variación</th>
+              <th>Componente Maven</th>
+              <th>Versión</th>
+              <th>Identificador (CVE / OSV)</th>
+              <th>Relación / Nivel</th>
+              <th [class.active-col]="ordenActual() === 'cvss'">CVSS</th>
+              <th [class.active-col]="ordenActual() === 'score'">SecureGraph Score</th>
+              <th>Explicación de Factores</th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            @for (row of comparedFindings(); track row.item.id) {
+              <tr [class.row-shifted]="row.rankDelta !== 0">
+                <td>
+                  <div class="rank-cell">
+                    <strong class="rank-number">#{{ row.currentRank }}</strong>
+                    @if (row.rankDelta > 0) {
+                      <span
+                        class="delta-badge delta-up"
+                        [title]="'Sube ' + row.rankDelta + ' puesto(s) respecto a ' + otroCriterioLabel()"
+                      >
+                        &uarr; +{{ row.rankDelta }} vs {{ otroCriterioLabel() }} (#{{ row.otherRank }})
+                      </span>
+                    } @else if (row.rankDelta < 0) {
+                      <span
+                        class="delta-badge delta-down"
+                        [title]="'Baja ' + (-row.rankDelta) + ' puesto(s) respecto a ' + otroCriterioLabel()"
+                      >
+                        &darr; {{ row.rankDelta }} vs {{ otroCriterioLabel() }} (#{{ row.otherRank }})
+                      </span>
+                    } @else {
+                      <span class="delta-badge delta-same">
+                        = igual ({{ otroCriterioLabel() }} #{{ row.otherRank }})
+                      </span>
+                    }
+                  </div>
+                </td>
+                <td><code>{{ row.item.component }}</code></td>
+                <td>{{ row.item.version }}</td>
+                <td>
+                  <div>{{ row.item.cveId || 'Sin alias CVE' }}</div>
+                  <small class="muted">{{ row.item.vulnerabilityId }}</small>
+                </td>
+                <td>
+                  {{ row.item.direct ? 'Directa' : 'Transitiva' }}
+                  <small class="muted">(Profundidad {{ row.item.depth ?? 'N/A' }})</small>
+                </td>
+                <td [class.active-cell]="ordenActual() === 'cvss'">
+                  <span class="badge" [ngClass]="'badge-' + row.item.severity.toLowerCase()">
+                    {{ row.item.severity }} ({{ row.item.cvss !== null ? (row.item.cvss | number:'1.1-1') : 'N/A' }})
+                  </span>
+                </td>
+                <td [class.active-cell]="ordenActual() === 'score'">
+                  <span class="score-pill">{{ row.item.secureGraphScore | number:'1.1-1' }} / 100</span>
+                </td>
+                <td>
+                  <ul class="reasons-list">
+                    @for (reason of row.item.reasons; track reason) {
+                      <li>{{ reason }}</li>
+                    }
+                  </ul>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     }
   `,
   styles: [`
@@ -182,36 +276,59 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
     }
     .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 1rem;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 0.85rem;
       margin-bottom: 1.25rem;
     }
     .metric-card {
       display: flex;
       flex-direction: column;
       gap: 0.35rem;
+      text-align: left;
+      font-family: inherit;
+      color: inherit;
+    }
+    .metric-filter {
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .metric-filter:hover {
+      border-color: var(--accent);
+      transform: translateY(-0.0625rem);
+    }
+    .metric-active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 0.0625rem var(--accent);
     }
     .metric-card span {
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       color: var(--text-secondary);
     }
     .metric-card strong {
-      font-size: 1.75rem;
+      font-size: 1.65rem;
     }
     .metric-card.critical strong { color: #f87171; }
     .metric-card.high strong { color: #fb923c; }
     .metric-card.medium strong { color: #facc15; }
+    .metric-card.low strong { color: #4ade80; }
     .controls-bar {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 1.25rem;
+      margin-bottom: 1rem;
+      gap: 0.75rem;
+      flex-wrap: wrap;
     }
     .control-group {
       display: flex;
       align-items: center;
       gap: 0.65rem;
       font-size: 0.85rem;
+      flex-wrap: wrap;
+    }
+    .btn-clear {
+      padding: 0.4rem 0.7rem;
+      font-size: 0.78rem;
     }
     select {
       background: #0f172a;
@@ -219,6 +336,43 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
       border: 0.0625rem solid var(--border-color);
       border-radius: 0.375rem;
       padding: 0.45rem 0.75rem;
+      font-family: inherit;
+      font-size: 0.85rem;
+    }
+    .comparison-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      background: rgba(15, 23, 42, 0.85);
+      border: 0.0625rem solid var(--border-color);
+      font-size: 0.82rem;
+    }
+    .comparison-summary {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .criterion-tag {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      border-radius: 0.3125rem;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 0.0625rem solid rgba(56, 189, 248, 0.4);
+      font-weight: 600;
+      font-size: 0.76rem;
+    }
+    .comparison-count {
+      color: var(--text-secondary);
+    }
+    .comparison-count strong {
+      color: var(--text-primary);
     }
     .table-wrapper {
       overflow-x: auto;
@@ -239,6 +393,52 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
       font-weight: 600;
       font-size: 0.78rem;
       text-transform: uppercase;
+    }
+    th.active-col {
+      color: var(--accent);
+    }
+    td.active-cell {
+      background: rgba(56, 189, 248, 0.05);
+    }
+    tr.row-shifted {
+      background: rgba(56, 189, 248, 0.04);
+    }
+    tr.row-shifted td:first-child {
+      border-left: 0.1875rem solid var(--accent);
+    }
+    .rank-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      min-width: 8.5rem;
+    }
+    .rank-number {
+      font-size: 0.95rem;
+    }
+    .delta-badge {
+      display: inline-block;
+      width: fit-content;
+      padding: 0.15rem 0.45rem;
+      border-radius: 0.25rem;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.01rem;
+    }
+    .delta-up {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border: 0.0625rem solid rgba(34, 197, 94, 0.5);
+    }
+    .delta-down {
+      background: rgba(249, 115, 22, 0.16);
+      color: #fdba74;
+      border: 0.0625rem solid rgba(249, 115, 22, 0.5);
+    }
+    .delta-same {
+      background: rgba(148, 163, 184, 0.12);
+      color: var(--text-secondary);
+      border: 0.0625rem solid rgba(148, 163, 184, 0.3);
+      font-weight: 500;
     }
     .muted {
       display: block;
@@ -273,6 +473,11 @@ import { AnalysisSummary, FindingItem } from '../../models/securegraph.models';
       border-color: var(--critical);
       color: #fca5a5;
     }
+    @media (max-width: 72rem) {
+      .metrics-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
     @media (max-width: 60rem) {
       .metrics-grid {
         grid-template-columns: repeat(2, 1fr);
@@ -306,6 +511,48 @@ export class DashboardComponent implements OnInit {
   readonly loading = signal<boolean>(false);
   readonly noAnalysisAvailable = signal<boolean>(false);
   readonly errorMessage = signal<string>('');
+
+  readonly otroCriterioLabel = computed(() =>
+    this.ordenActual() === 'score' ? 'CVSS' : 'Score'
+  );
+
+  readonly comparedFindings = computed<ComparedFinding[]>(() => {
+    const items = this.findings();
+    if (items.length === 0) return [];
+
+    const byScore = [...items].sort((a, b) => {
+      const diff = b.secureGraphScore - a.secureGraphScore;
+      return diff !== 0 ? diff : a.id - b.id;
+    });
+
+    const byCvss = [...items].sort((a, b) => {
+      const aCvss = a.cvss ?? Number.NEGATIVE_INFINITY;
+      const bCvss = b.cvss ?? Number.NEGATIVE_INFINITY;
+      const diff = bCvss - aCvss;
+      return diff !== 0 ? diff : a.id - b.id;
+    });
+
+    const scoreRanks = new Map<number, number>(byScore.map((f, idx) => [f.id, idx + 1]));
+    const cvssRanks = new Map<number, number>(byCvss.map((f, idx) => [f.id, idx + 1]));
+    const isScore = this.ordenActual() === 'score';
+
+    return items.map((item, idx) => {
+      const currentRank = idx + 1;
+      const otherRank = isScore
+        ? (cvssRanks.get(item.id) ?? currentRank)
+        : (scoreRanks.get(item.id) ?? currentRank);
+      return {
+        item,
+        currentRank,
+        otherRank,
+        rankDelta: otherRank - currentRank
+      };
+    });
+  });
+
+  readonly reorderedCount = computed(
+    () => this.comparedFindings().filter((row) => row.rankDelta !== 0).length
+  );
 
   ngOnInit(): void {
     const queryAnalysisId = Number(this.route.snapshot.queryParamMap.get('analysisId'));
@@ -359,6 +606,7 @@ export class DashboardComponent implements OnInit {
   }
 
   cambiarOrden(nuevoOrden: 'score' | 'cvss'): void {
+    if (this.ordenActual() === nuevoOrden) return;
     this.ordenActual.set(nuevoOrden);
     this.cargarDatos();
   }
@@ -366,6 +614,11 @@ export class DashboardComponent implements OnInit {
   cambiarSeveridad(sev: string): void {
     this.filtroSeveridad.set(sev);
     this.cargarDatos();
+  }
+
+  alternarSeveridad(sev: string): void {
+    const siguiente = this.filtroSeveridad() === sev ? '' : sev;
+    this.cambiarSeveridad(siguiente);
   }
 
   exportarReporteJson(): void {
