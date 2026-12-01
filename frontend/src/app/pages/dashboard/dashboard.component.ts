@@ -4,13 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SecureGraphDataService } from '../../services/securegraph-data.service';
 import { AnalysisSummary, FindingItem, ReportResponse } from '../../models/securegraph.models';
-
-interface ComparedFinding {
-  item: FindingItem;
-  currentRank: number;
-  otherRank: number;
-  rankDelta: number;
-}
+import {
+  ComparedFinding,
+  buildReportExportFilename,
+  computeComparedFindings
+} from '../../utils/securegraph-ui.utils';
 
 @Component({
   selector: 'app-dashboard',
@@ -647,39 +645,9 @@ export class DashboardComponent implements OnInit {
     this.ordenActual() === 'score' ? 'CVSS' : 'Score'
   );
 
-  readonly comparedFindings = computed<ComparedFinding[]>(() => {
-    const items = this.findings();
-    if (items.length === 0) return [];
-
-    const byScore = [...items].sort((a, b) => {
-      const diff = b.secureGraphScore - a.secureGraphScore;
-      return diff !== 0 ? diff : a.id - b.id;
-    });
-
-    const byCvss = [...items].sort((a, b) => {
-      const aCvss = a.cvss ?? Number.NEGATIVE_INFINITY;
-      const bCvss = b.cvss ?? Number.NEGATIVE_INFINITY;
-      const diff = bCvss - aCvss;
-      return diff !== 0 ? diff : a.id - b.id;
-    });
-
-    const scoreRanks = new Map<number, number>(byScore.map((f, idx) => [f.id, idx + 1]));
-    const cvssRanks = new Map<number, number>(byCvss.map((f, idx) => [f.id, idx + 1]));
-    const isScore = this.ordenActual() === 'score';
-
-    return items.map((item, idx) => {
-      const currentRank = idx + 1;
-      const otherRank = isScore
-        ? (cvssRanks.get(item.id) ?? currentRank)
-        : (scoreRanks.get(item.id) ?? currentRank);
-      return {
-        item,
-        currentRank,
-        otherRank,
-        rankDelta: otherRank - currentRank
-      };
-    });
-  });
+  readonly comparedFindings = computed<ComparedFinding[]>(() =>
+    computeComparedFindings(this.findings(), this.ordenActual())
+  );
 
   readonly reorderedCount = computed(
     () => this.comparedFindings().filter((row) => row.rankDelta !== 0).length
@@ -763,8 +731,10 @@ export class DashboardComponent implements OnInit {
     this.dataService.getReporte(this.analysisId, criterio).subscribe({
       next: (reporte) => {
         const formattedJson = JSON.stringify(reporte, null, 2);
-        const criterioArchivo = (reporte.orderingCriterion || criterio).toLowerCase();
-        const filename = `securegraph-reporte-analisis-${this.analysisId}-${criterioArchivo}.json`;
+        const filename = buildReportExportFilename(
+          this.analysisId,
+          reporte.orderingCriterion || criterio
+        );
 
         const blob = new Blob([formattedJson], { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);

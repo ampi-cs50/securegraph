@@ -4,15 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SecureGraphDataService } from '../../services/securegraph-data.service';
 import { Proyecto } from '../../models/securegraph.models';
-
-interface SbomPreviewMetadata {
-  bomFormat: string;
-  specVersion: string;
-  serialNumber?: string;
-  rootComponent?: string;
-  componentsCount: number;
-  dependenciesCount: number;
-}
+import { SbomPreviewMetadata, validateCycloneDxContent } from '../../utils/securegraph-ui.utils';
 
 @Component({
   selector: 'app-upload-sbom',
@@ -340,58 +332,30 @@ export class UploadSbomComponent implements OnInit {
     this.selectedFile.set(null);
     this.sbomPreview.set(null);
 
-      if (!file.name.toLowerCase().endsWith('.json')) {
-        this.errorMessage.set(
-          'Extensión inválida: El archivo debe tener extensión .json y responder al formato CycloneDX.'
-        );
+    if (!file.name.toLowerCase().endsWith('.json')) {
+      this.errorMessage.set(
+        'Extensión inválida: El archivo debe tener extensión .json y responder al formato CycloneDX.'
+      );
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = validateCycloneDxContent(file.name, String(reader.result ?? ''));
+      if (!result.valid) {
+        this.errorMessage.set(result.error);
         return;
       }
+      this.selectedFile.set(file);
+      this.sbomPreview.set(result.preview);
+    };
 
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const content = JSON.parse(reader.result as string);
+    reader.onerror = () => {
+      this.errorMessage.set('Error de lectura: No se pudo leer el archivo seleccionado.');
+    };
 
-          if (!content || typeof content !== 'object') {
-            this.errorMessage.set('El archivo no contiene un objeto JSON válido.');
-            return;
-          }
-
-          const bomFormat = String(content.bomFormat || '').trim().toLowerCase();
-          if (bomFormat !== 'cyclonedx') {
-            this.errorMessage.set(
-              'Estructura incompatible: El archivo no es un SBOM CycloneDX. Debe contener la propiedad "bomFormat": "CycloneDX".'
-            );
-            return;
-          }
-
-          const specVersion = String(content.specVersion || '1.4');
-          const components = Array.isArray(content.components) ? content.components : [];
-          const dependencies = Array.isArray(content.dependencies) ? content.dependencies : [];
-          const rootComponent = content.metadata?.component?.name || content.metadata?.component?.['bom-ref'] || undefined;
-
-          this.selectedFile.set(file);
-          this.sbomPreview.set({
-            bomFormat: 'CycloneDX',
-            specVersion,
-            serialNumber: content.serialNumber,
-            rootComponent,
-            componentsCount: components.length,
-            dependenciesCount: dependencies.length
-          });
-        } catch {
-          this.errorMessage.set(
-            'Error de sintaxis: No se pudo parsear el archivo como JSON válido. Verifica la integridad del archivo.'
-          );
-        }
-      };
-
-      reader.onerror = () => {
-        this.errorMessage.set('Error de lectura: No se pudo leer el archivo seleccionado.');
-      };
-
-      reader.readAsText(file);
-    }
+    reader.readAsText(file);
+  }
 
     procesarArchivo(): void {
       const file = this.selectedFile();
