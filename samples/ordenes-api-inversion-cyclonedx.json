@@ -1,0 +1,120 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:7a42c910-58e2-4b19-9d31-c40821b74e12",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T14:30:00Z",
+    "tools": [
+      {
+        "vendor": "OWASP",
+        "name": "CycloneDX Maven plugin",
+        "version": "2.7.10"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "bom-ref": "pkg:maven/ar.edu.utn.frlp/ordenes-transaccionales-api@1.2.0?type=jar",
+      "group": "ar.edu.utn.frlp",
+      "name": "ordenes-transaccionales-api",
+      "version": "1.2.0",
+      "purl": "pkg:maven/ar.edu.utn.frlp/ordenes-transaccionales-api@1.2.0?type=jar"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.yaml/snakeyaml@1.30?type=jar",
+      "group": "org.yaml",
+      "name": "snakeyaml",
+      "version": "1.30",
+      "scope": "required",
+      "purl": "pkg:maven/org.yaml/snakeyaml@1.30?type=jar"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2?type=jar",
+      "group": "com.fasterxml.jackson.core",
+      "name": "jackson-databind",
+      "version": "2.13.4.2",
+      "scope": "required",
+      "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2?type=jar"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.springframework.boot/spring-boot-starter@3.1.0?type=jar",
+      "group": "org.springframework.boot",
+      "name": "spring-boot-starter",
+      "version": "3.1.0",
+      "scope": "required",
+      "purl": "pkg:maven/org.springframework.boot/spring-boot-starter@3.1.0?type=jar"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.slf4j/slf4j-api@2.0.7?type=jar",
+      "group": "org.slf4j",
+      "name": "slf4j-api",
+      "version": "2.0.7",
+      "scope": "required",
+      "purl": "pkg:maven/org.slf4j/slf4j-api@2.0.7?type=jar"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.apache.commons/commons-lang3@3.12.0?type=jar",
+      "group": "org.apache.commons",
+      "name": "commons-lang3",
+      "version": "3.12.0",
+      "scope": "optional",
+      "purl": "pkg:maven/org.apache.commons/commons-lang3@3.12.0?type=jar"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.apache.commons/commons-text@1.9?type=jar",
+      "group": "org.apache.commons",
+      "name": "commons-text",
+      "version": "1.9",
+      "scope": "excluded",
+      "purl": "pkg:maven/org.apache.commons/commons-text@1.9?type=jar"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:maven/ar.edu.utn.frlp/ordenes-transaccionales-api@1.2.0?type=jar",
+      "dependsOn": [
+        "pkg:maven/org.yaml/snakeyaml@1.30?type=jar",
+        "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2?type=jar",
+        "pkg:maven/org.springframework.boot/spring-boot-starter@3.1.0?type=jar"
+      ]
+    },
+    {
+      "ref": "pkg:maven/org.yaml/snakeyaml@1.30?type=jar",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.4.2?type=jar",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:maven/org.springframework.boot/spring-boot-starter@3.1.0?type=jar",
+      "dependsOn": [
+        "pkg:maven/org.slf4j/slf4j-api@2.0.7?type=jar"
+      ]
+    },
+    {
+      "ref": "pkg:maven/org.slf4j/slf4j-api@2.0.7?type=jar",
+      "dependsOn": [
+        "pkg:maven/org.apache.commons/commons-lang3@3.12.0?type=jar"
+      ]
+    },
+    {
+      "ref": "pkg:maven/org.apache.commons/commons-lang3@3.12.0?type=jar",
+      "dependsOn": [
+        "pkg:maven/org.apache.commons/commons-text@1.9?type=jar"
+      ]
+    },
+    {
+      "ref": "pkg:maven/org.apache.commons/commons-text@1.9?type=jar",
+      "dependsOn": []
+    }
+  ]
+}

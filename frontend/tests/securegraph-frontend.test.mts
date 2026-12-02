@@ -230,6 +230,67 @@ test('RF-08: generates deterministic criterion-specific JSON report filenames', 
   assert.equal(buildReportExportFilename(3, 'CVSS'), 'securegraph-reporte-analisis-3-cvss.json');
 });
 
+test('Comparative Evaluation Suite: validates all CycloneDX sample fixtures and Scenario 2 rank inversion', () => {
+  const sampleFiles = [
+    'sample-maven-cyclonedx.json',
+    'ordenes-api-inversion-cyclonedx.json',
+    'inventario-limpio-cyclonedx.json'
+  ];
+
+  for (const filename of sampleFiles) {
+    const raw = fs.readFileSync(path.join(repoRoot, 'samples', filename), 'utf-8');
+    const result = validateCycloneDxContent(filename, raw);
+    assert.equal(result.valid, true, `Expected ${filename} to be a valid CycloneDX SBOM`);
+  }
+
+  const scenario2ByScore: FindingItem[] = [
+    {
+      id: 1,
+      vulnerabilityId: 'GHSA-mjmj-j48q-9wg2',
+      cveId: 'CVE-2022-1471',
+      component: 'org.yaml:snakeyaml',
+      version: '1.30',
+      cvss: 8.3,
+      severity: 'HIGH',
+      direct: true,
+      depth: 1,
+      secureGraphScore: 83.0,
+      reasons: []
+    },
+    {
+      id: 2,
+      vulnerabilityId: 'GHSA-rgv9-q543-rqg4',
+      cveId: 'CVE-2022-42003',
+      component: 'com.fasterxml.jackson.core:jackson-databind',
+      version: '2.13.4.2',
+      cvss: 7.5,
+      severity: 'HIGH',
+      direct: true,
+      depth: 1,
+      secureGraphScore: 75.0,
+      reasons: []
+    },
+    {
+      id: 3,
+      vulnerabilityId: 'GHSA-599f-7c49-w659',
+      cveId: 'CVE-2022-42889',
+      component: 'org.apache.commons:commons-text',
+      version: '1.9',
+      cvss: 9.8,
+      severity: 'CRITICAL',
+      direct: false,
+      depth: 4,
+      secureGraphScore: 72.3,
+      reasons: []
+    }
+  ];
+
+  const compared = computeComparedFindings(scenario2ByScore, 'score');
+  assert.equal(compared[0].rankDelta, 1);
+  assert.equal(compared[1].rankDelta, 1);
+  assert.equal(compared[2].rankDelta, -2);
+});
+
 test('UI/UX Responsive Standard: zero hardcoded px units across all frontend source files', () => {
   const walk = (dir: string): string[] => {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
