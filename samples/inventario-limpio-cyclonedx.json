@@ -1,0 +1,61 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:9f15a420-81c4-4d62-b890-15e932a04b88",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T15:00:00Z",
+    "tools": [
+      {
+        "vendor": "OWASP",
+        "name": "CycloneDX Maven plugin",
+        "version": "2.7.10"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "bom-ref": "pkg:maven/ar.edu.utn.frlp/catalogo-consulta-service@2.0.0?type=jar",
+      "group": "ar.edu.utn.frlp",
+      "name": "catalogo-consulta-service",
+      "version": "2.0.0",
+      "purl": "pkg:maven/ar.edu.utn.frlp/catalogo-consulta-service@2.0.0?type=jar"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.slf4j/slf4j-api@2.0.16?type=jar",
+      "group": "org.slf4j",
+      "name": "slf4j-api",
+      "version": "2.0.16",
+      "scope": "required",
+      "purl": "pkg:maven/org.slf4j/slf4j-api@2.0.16?type=jar"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.apache.commons/commons-lang3@3.17.0?type=jar",
+      "group": "org.apache.commons",
+      "name": "commons-lang3",
+      "version": "3.17.0",
+      "scope": "required",
+      "purl": "pkg:maven/org.apache.commons/commons-lang3@3.17.0?type=jar"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:maven/ar.edu.utn.frlp/catalogo-consulta-service@2.0.0?type=jar",
+      "dependsOn": [
+        "pkg:maven/org.slf4j/slf4j-api@2.0.16?type=jar",
+        "pkg:maven/org.apache.commons/commons-lang3@3.17.0?type=jar"
+      ]
+    },
+    {
+      "ref": "pkg:maven/org.slf4j/slf4j-api@2.0.16?type=jar",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:maven/org.apache.commons/commons-lang3@3.17.0?type=jar",
+      "dependsOn": []
+    }
+  ]
+}
