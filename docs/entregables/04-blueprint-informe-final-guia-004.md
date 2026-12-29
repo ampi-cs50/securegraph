@@ -100,7 +100,7 @@ Debe desarrollar en párrafos continuos: contexto de la seguridad en la cadena d
 | **Contexto** | Las dependencias de un proyecto Maven conforman un Grafo Acíclico Dirigido (DAG). Se requería almacenar tanto metadatos transaccionales (proyectos, análisis, hallazgos) como relaciones jerárquicas padre-hijo para calcular niveles de profundidad. |
 | **Opciones consideradas** | **Opción A:** Utilizar una base de datos relacional (PostgreSQL) junto con un motor de grafos dedicado (Neo4j).<br>**Opción B:** Utilizar exclusivamente PostgreSQL 16 modelando una tabla de aristas (`relacion_dependencia`) y explorándola con consultas SQL recursivas (`WITH RECURSIVE`). |
 | **Decisión adoptada** | Se eligió la **Opción B** (PostgreSQL 16 con CTEs recursivas). |
-| **Consecuencias** | **Ventajas:** Simplifica drásticamente el despliegue en Docker Compose a un único contenedor de datos, reduce el consumo de memoria RAM y mantiene integridad referencial ACID en una sola transacción.<br>**Desventajas / Deuda técnica:** Requiere establecer una cota máxima de recursión (`profundidad < 15`) e índices explícitos sobre las claves foráneas de origen y destino. |
+| **Consecuencias** | **Ventajas:** Simplifica drásticamente el despliegue en Docker Compose a un único contenedor de datos, reduce el consumo de memoria RAM y mantiene integridad referencial ACID en una sola transacción.<br>**Desventajas / Deuda técnica:** Exige controlar los ciclos en la propia consulta (acumula los nodos visitados y no los vuelve a recorrer) y mantener índices explícitos sobre las claves foráneas de origen y destino. |
 
 #### ADR-02: Ingesta estática mediante inventarios SBOM CycloneDX JSON en lugar de ejecución de Maven en servidor
 | Campo del ADR | Contenido |
@@ -120,7 +120,7 @@ Debe desarrollar en párrafos continuos: contexto de la seguridad en la cadena d
 | **Decisión adoptada** | Se eligió la **Opción B**. |
 | **Consecuencias** | **Ventajas:** División limpia de directorios (`frontend/` vs. `backend/`) con cero conflictos de Git, posibilidad de probar y demostrar la interfaz en modo autónomo y control total sobre la estética y rendimiento del grafo SVG sin dependencias pesadas de terceros. |
 
-* **9.4 Modelo de Datos:** Incluye el DER aprobado en el Informe de Avance N° 1 (sin cambios estructurales posteriores) y la descripción de las 5 tablas.
+* **9.4 Modelo de Datos:** Incluye el DER aprobado en el Informe de Avance N° 1 (ampliado por las migraciones V2, V3 y V5) y la descripción de las 5 tablas.
 * **9.5 Diagramas de Secuencia o Flujo (Mínimo 2 obligatorios según pág. 14):**
   1. *Diagrama de Secuencia 1:* Flujo de importación de SBOM CycloneDX, persistencia de componentes/aristas, consulta a OSV y cálculo del *SecureGraph Score*.
   2. *Diagrama de Secuencia 2:* Flujo de consulta comparativa de hallazgos (*Score* vs. *CVSS*), renderizado del grafo interactivo y exportación de reporte JSON.

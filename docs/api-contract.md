@@ -14,7 +14,9 @@
   * `201 Created`: Recurso creado exitosamente (proyecto o nuevo análisis).
   * `400 Bad Request`: Error de validación o archivo SBOM CycloneDX inválido.
   * `404 Not Found`: Proyecto o análisis inexistente.
-  * `502 Bad Gateway` / `503 Service Unavailable`: Error de comunicación con la API externa de OSV.
+  * `413 Payload Too Large`: El archivo SBOM supera los 15 MB.
+  * `502 Bad Gateway`: OSV respondió con un error o con datos inválidos.
+  * `503 Service Unavailable`: OSV no está disponible, limitó las consultas o superó el tiempo de espera. `/api/health` también responde 503 si falla PostgreSQL.
 
 ### Estructura Estándar de Error JSON
 ```json
@@ -36,11 +38,12 @@
 | `GET` | `/api/health` | Ninguno | Verifica el estado del servidor y la conexión a PostgreSQL. |
 | `GET` | `/api/proyectos` | Ninguno | Retorna el listado de proyectos registrados. |
 | `POST` | `/api/proyectos` | JSON: `{ "nombre": "...", "descripcion": "..." }` | Registra un nuevo proyecto en el sistema. |
+| `GET` | `/api/proyectos/{id}/analisis` | Path: `id` del proyecto | Devuelve el historial de análisis del proyecto, del más reciente al más antiguo. |
 | `POST` | `/api/proyectos/{id}/analisis` | `multipart/form-data` con archivo `file` (SBOM JSON) | Importa un SBOM CycloneDX, lo parsea y ejecuta el análisis. |
 | `GET` | `/api/analisis/{id}/resumen` | Path: `id` del análisis | Devuelve contadores globales de componentes y severidades. |
 | `GET` | `/api/analisis/{id}/hallazgos` | Query params: `?orden=score&severidad=CRITICAL` | Devuelve el listado priorizado de vulnerabilidades con razones explicables. |
 | `GET` | `/api/analisis/{id}/grafo` | Path: `id` del análisis | Devuelve nodos y aristas para renderizar el grafo interactivo. |
-| `GET` | `/api/analisis/{id}/reporte` | Path: `id` del análisis | Devuelve el informe técnico consolidado para exportación. |
+| `GET` | `/api/analisis/{id}/reporte` | Path: `id` del análisis. Query param: `?orden=score` | Devuelve el informe técnico consolidado para exportación. |
 
 ---
 
@@ -75,7 +78,7 @@ La importación admite CycloneDX JSON 1.2 a 1.6. El servidor valida el archivo c
 ### 3.3 `GET /api/analisis/{id}/resumen`
 ```json
 {
-  "components": 25,
+  "components": 5,
   "vulnerabilities": 3,
   "critical": 1,
   "high": 1,
@@ -85,11 +88,12 @@ La importación admite CycloneDX JSON 1.2 a 1.6. El servidor valida el archivo c
 ```
 
 ### 3.4 `GET /api/analisis/{id}/hallazgos`
+Ejemplo abreviado a un hallazgo por componente. `cvss` y `depth` pueden ser `null`, y `severity` puede valer `UNKNOWN` cuando OSV no informa severidad.
 ```json
 {
   "analysisId": 42,
   "summary": {
-    "components": 25,
+    "components": 5,
     "vulnerabilities": 3,
     "critical": 1,
     "high": 1,
@@ -107,45 +111,48 @@ La importación admite CycloneDX JSON 1.2 a 1.6. El servidor valida el archivo c
       "severity": "CRITICAL",
       "direct": true,
       "depth": 1,
-      "secureGraphScore": 98.5,
+      "secureGraphScore": 100.0,
       "reasons": [
-        "Dependencia declarada directa en el módulo principal",
-        "Severidad máxima CVSS (10.0)",
-        "Componente con alcance (scope) de ejecución en tiempo de producción"
+        "CVSS base 10. Factor de severidad 1.",
+        "Profundidad mínima 1 desde la raíz. Aporta 15 / 1 puntos antes de aplicar severidad.",
+        "Dependencia directa del proyecto. Aporta 10 puntos antes de aplicar severidad.",
+        "Alcance required. Aporta 5 puntos antes de aplicar severidad."
       ]
     },
     {
       "id": 2,
-      "vulnerabilityId": "OSV-2022-1234",
-      "cveId": "CVE-2022-25857",
+      "vulnerabilityId": "GHSA-mjmj-j48q-9wg2",
+      "cveId": "CVE-2022-1471",
       "component": "org.yaml:snakeyaml",
       "version": "1.30",
-      "cvss": 7.5,
+      "cvss": 8.3,
       "severity": "HIGH",
       "direct": false,
-      "depth": 3,
-      "secureGraphScore": 62.0,
+      "depth": 2,
+      "secureGraphScore": 68.5,
       "reasons": [
-        "Dependencia transitiva de nivel 3",
-        "Severidad CVSS elevada (7.5)",
-        "Penalización de prioridad por lejanía del nodo raíz"
+        "CVSS base 8.3. Factor de severidad 0.83.",
+        "Profundidad mínima 2 desde la raíz. Aporta 15 / 2 puntos antes de aplicar severidad.",
+        "Dependencia transitiva del proyecto. El carácter de la dependencia no suma puntos.",
+        "Alcance required. Aporta 5 puntos antes de aplicar severidad."
       ]
     },
     {
       "id": 3,
-      "vulnerabilityId": "GHSA-rgv9-q543-rqg4",
-      "cveId": "CVE-2022-42003",
-      "component": "com.fasterxml.jackson.core:jackson-databind",
-      "version": "2.13.4.2",
-      "cvss": 5.9,
+      "vulnerabilityId": "GHSA-qv9r-c865-cp47",
+      "cveId": "CVE-2026-49844",
+      "component": "org.apache.logging.log4j:log4j-api",
+      "version": "2.14.1",
+      "cvss": 6.3,
       "severity": "MEDIUM",
       "direct": false,
       "depth": 2,
-      "secureGraphScore": 54.0,
+      "secureGraphScore": 52.0,
       "reasons": [
-        "Dependencia transitiva de nivel 2 a través de spring-boot-starter",
-        "Severidad CVSS media (5.9)",
-        "Alcance de compilación y ejecución estándar"
+        "CVSS base 6.3. Factor de severidad 0.63.",
+        "Profundidad mínima 2 desde la raíz. Aporta 15 / 2 puntos antes de aplicar severidad.",
+        "Dependencia transitiva del proyecto. El carácter de la dependencia no suma puntos.",
+        "Alcance required. Aporta 5 puntos antes de aplicar severidad."
       ]
     }
   ]
@@ -161,7 +168,7 @@ La importación admite CycloneDX JSON 1.2 a 1.6. El servidor valida el archivo c
     { "id": "dep-1", "label": "log4j-core:2.14.1", "type": "DEPENDENCY", "vulnerable": true, "severity": "CRITICAL" },
     { "id": "dep-2", "label": "spring-boot-starter:3.1.0", "type": "DEPENDENCY", "vulnerable": false, "severity": "NONE" },
     { "id": "dep-3", "label": "snakeyaml:1.30", "type": "DEPENDENCY", "vulnerable": true, "severity": "HIGH" },
-    { "id": "dep-4", "label": "jackson-databind:2.13.4.2", "type": "DEPENDENCY", "vulnerable": true, "severity": "MEDIUM" }
+    { "id": "dep-4", "label": "jackson-databind:2.13.4.2", "type": "DEPENDENCY", "vulnerable": false, "severity": "NONE" }
   ],
   "edges": [
     { "source": "mod-root", "target": "dep-1", "relation": "DIRECT" },
@@ -181,7 +188,7 @@ La importación admite CycloneDX JSON 1.2 a 1.6. El servidor valida el archivo c
   "generatedAt": "2026-11-04T17:30:00Z",
   "orderingCriterion": "score",
   "summary": {
-    "components": 25,
+    "components": 5,
     "vulnerabilities": 3,
     "critical": 1,
     "high": 1,
@@ -191,3 +198,11 @@ La importación admite CycloneDX JSON 1.2 a 1.6. El servidor valida el archivo c
   "findings": []
 }
 ```
+
+### 3.7 `GET /api/proyectos/{id}/analisis`
+```json
+[
+  { "id": 42, "fechaAnalisis": "2026-12-29T15:24:19", "components": 7, "vulnerabilities": 20 }
+]
+```
+`fechaAnalisis` es la fecha local del servidor, sin zona horaria.
