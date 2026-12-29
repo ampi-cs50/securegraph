@@ -11,6 +11,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.SocketTimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,6 +60,17 @@ class OsvClientTest {
         server.expect(requestTo(ENDPOINT)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
         assertThat(client.query(MAVEN)).isEmpty();
         server.verify();
+    }
+
+    @Test
+    void reportsARealReadTimeoutAsUnavailable() throws Exception {
+        try (var silentServer = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            var timedClient = new OsvClient(RestClient.builder(),
+                    "http://localhost:" + silentServer.getLocalPort(), 1, 1);
+            var failure = catchThrowableOfType(() -> timedClient.query(MAVEN), OsvException.class);
+            assertThat(failure).isNotNull();
+            assertThat(failure.isUnavailable()).isTrue();
+        }
     }
 
     @Test

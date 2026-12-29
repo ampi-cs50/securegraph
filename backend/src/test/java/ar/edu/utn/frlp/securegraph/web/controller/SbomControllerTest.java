@@ -24,6 +24,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
@@ -163,6 +164,14 @@ class SbomControllerTest {
     void rejectsMissingFile() throws Exception {
         mockMvc.perform(multipart(URL)).andExpect(status().isBadRequest());
         verifyNoInteractions(projects, analyses, components, dependencies);
+    }
+
+    @Test
+    void explainsThatAnUploadExceedsTheMaximumSize() throws Exception {
+        when(projects.findById(7L)).thenThrow(new MaxUploadSizeExceededException(15L * 1024 * 1024));
+        mockMvc.perform(multipart(URL).file(file("bom.json", SBOM)))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.message").value("El archivo supera el tamaño máximo permitido de 15 MB."));
     }
 
     @Test

@@ -4,11 +4,14 @@ import ar.edu.utn.frlp.securegraph.domain.entity.Analisis;
 import ar.edu.utn.frlp.securegraph.domain.entity.Proyecto;
 import ar.edu.utn.frlp.securegraph.repository.AnalisisRepository;
 import ar.edu.utn.frlp.securegraph.repository.ProyectoRepository;
+import ar.edu.utn.frlp.securegraph.service.SbomImportService.ProjectNotFoundException;
+import ar.edu.utn.frlp.securegraph.web.dto.AnalisisHistorialDto;
 import ar.edu.utn.frlp.securegraph.web.dto.ProyectoDto;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,10 +43,20 @@ public class ProyectoController {
         return ResponseEntity.ok(proyectos);
     }
 
+    @GetMapping("/{id}/analisis")
+    public ResponseEntity<List<AnalisisHistorialDto>> listarAnalisis(@PathVariable Long id) {
+        if (!proyectoRepository.existsById(id)) {
+            throw new ProjectNotFoundException();
+        }
+        return ResponseEntity.ok(analisisRepository.findByProyectoIdOrderByFechaAnalisisDesc(id).stream()
+                .map(AnalisisHistorialDto::from)
+                .toList());
+    }
+
     @PostMapping
     public ResponseEntity<ProyectoDto> crearProyecto(@Valid @RequestBody ProyectoDto.CreateProyectoRequest request) {
         Proyecto proyecto = new Proyecto();
-        proyecto.setNombre(request.nombre());
+        proyecto.setNombre(request.nombre().strip());
         proyecto.setDescripcion(request.descripcion());
         Proyecto guardado = proyectoRepository.save(proyecto);
 

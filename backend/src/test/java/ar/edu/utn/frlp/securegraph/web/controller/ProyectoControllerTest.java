@@ -86,6 +86,38 @@ class ProyectoControllerTest {
     }
 
     @Test
+    void shouldListTheCompleteAnalysisHistoryOfAProject() throws Exception {
+        when(proyectoRepository.existsById(1L)).thenReturn(true);
+        when(analisisRepository.findByProyectoIdOrderByFechaAnalisisDesc(1L))
+                .thenReturn(List.of(analysis(43L, 20), analysis(42L, 27)));
+
+        mockMvc.perform(get(PATH + "/1/analisis"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(43))
+                .andExpect(jsonPath("$[0].fechaAnalisis").value("2026-12-01T10:30:00"))
+                .andExpect(jsonPath("$[0].components").value(6))
+                .andExpect(jsonPath("$[0].vulnerabilities").value(20))
+                .andExpect(jsonPath("$[1].id").value(42));
+    }
+
+    @Test
+    void shouldReturnNotFoundForTheHistoryOfAnUnknownProject() throws Exception {
+        mockMvc.perform(get(PATH + "/9/analisis"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("El proyecto no existe."));
+    }
+
+    private static Analisis analysis(Long id, int vulnerabilities) {
+        Analisis analysis = new Analisis();
+        analysis.setId(id);
+        analysis.setFechaAnalisis(LocalDateTime.of(2026, 12, 1, 10, 30));
+        analysis.setTotalComponentes(6);
+        analysis.setTotalVulnerabilidades(vulnerabilities);
+        return analysis;
+    }
+
+    @Test
     void shouldCreateProject() throws Exception {
         when(proyectoRepository.save(any(Proyecto.class))).thenAnswer(invocation -> {
             Proyecto proyecto = invocation.getArgument(0);
@@ -118,6 +150,21 @@ class ProyectoControllerTest {
     @Test
     void shouldRejectProjectNameLongerThan100Characters() throws Exception {
         assertValidationError("a".repeat(101), "El nombre no puede superar los 100 caracteres");
+    }
+
+    @Test
+    void shouldRejectNullCharactersThatPostgresCannotStore() throws Exception {
+        assertValidationError("a\\u0000b", "El nombre contiene caracteres no permitidos");
+    }
+
+    @Test
+    void shouldStripSurroundingWhitespaceFromTheProjectName() throws Exception {
+        when(proyectoRepository.save(any(Proyecto.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"  facturacion-core  \"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nombre").value("facturacion-core"));
     }
 
     @Test
