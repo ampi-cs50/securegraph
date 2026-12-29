@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.time.Instant;
@@ -46,6 +47,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         String message = switch (exception) {
             case HttpMessageNotReadableException ignored -> "El cuerpo de la solicitud no contiene un JSON válido.";
             case TypeMismatchException ignored -> "La solicitud contiene un parámetro con un tipo inválido.";
+            case MaxUploadSizeExceededException ignored -> "El archivo supera el tamaño máximo permitido de 15 MB.";
             default -> body instanceof String validationMessage ? validationMessage : safeMessage(status);
         };
         return super.handleExceptionInternal(exception,

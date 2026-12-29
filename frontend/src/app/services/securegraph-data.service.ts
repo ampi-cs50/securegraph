@@ -3,6 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { delay, map } from 'rxjs/operators';
 import {
+  AnalysisHistoryItem,
   AnalysisSummary,
   CreateProyectoRequest,
   FindingsResponse,
@@ -11,6 +12,7 @@ import {
   Proyecto,
   ReportResponse
 } from '../models/securegraph.models';
+import { MOCK_FINDINGS_RESPONSE, MOCK_GRAPH_RESPONSE } from './securegraph-mock-data';
 
 @Injectable({
   providedIn: 'root'
@@ -29,7 +31,7 @@ export class SecureGraphDataService {
       descripcion: 'Microservicio principal de facturación electrónica (Java 21 / Maven)',
       createdAt: '2026-11-04T14:20:00Z',
       ultimoAnalisisId: 42,
-      totalAnalisis: 2
+      totalAnalisis: 1
     },
     {
       id: 2,
@@ -41,91 +43,9 @@ export class SecureGraphDataService {
     }
   ];
 
-  private readonly mockFindingsResponse: FindingsResponse = {
-    analysisId: 42,
-    summary: {
-      components: 25,
-      vulnerabilities: 3,
-      critical: 1,
-      high: 1,
-      medium: 1,
-      low: 0
-    },
-    findings: [
-      {
-        id: 1,
-        vulnerabilityId: 'GHSA-jfh8-c2jp-5v3q',
-        cveId: 'CVE-2021-44228',
-        component: 'org.apache.logging.log4j:log4j-core',
-        version: '2.14.1',
-        cvss: 10.0,
-        severity: 'CRITICAL',
-        direct: true,
-        depth: 1,
-        secureGraphScore: 98.5,
-        reasons: [
-          'Dependencia declarada directa en el módulo principal',
-          'Severidad máxima CVSS (10.0)',
-          'Componente con alcance (scope) de ejecución en tiempo de producción'
-        ]
-      },
-      {
-        id: 2,
-        vulnerabilityId: 'OSV-2022-1234',
-        cveId: 'CVE-2022-25857',
-        component: 'org.yaml:snakeyaml',
-        version: '1.30',
-        cvss: 7.5,
-        severity: 'HIGH',
-        direct: false,
-        depth: 3,
-        secureGraphScore: 52.0,
-        reasons: [
-          'Dependencia transitiva de nivel 3',
-          'Severidad CVSS elevada (7.5)',
-          'Penalización fuerte de prioridad por lejanía del nodo raíz'
-        ]
-      },
-      {
-        id: 3,
-        vulnerabilityId: 'GHSA-rgv9-q543-rqg4',
-        cveId: 'CVE-2022-42003',
-        component: 'com.fasterxml.jackson.core:jackson-databind',
-        version: '2.13.4.2',
-        cvss: 5.9,
-        severity: 'MEDIUM',
-        direct: false,
-        depth: 2,
-        secureGraphScore: 68.0,
-        reasons: [
-          'Dependencia transitiva cercana (nivel 2) a través de spring-boot-starter',
-          'Severidad CVSS media (5.9) con exposición directa en deserialización HTTP',
-          'Priorizada sobre dependencias más profundas por cercanía al módulo raíz'
-        ]
-      }
-    ]
-  };
+  private readonly mockFindingsResponse = MOCK_FINDINGS_RESPONSE;
 
-  private readonly mockGraphResponse: GraphResponse = {
-    analysisId: 42,
-    nodes: [
-      { id: 'mod-root', label: 'facturacion-core-service (Root)', type: 'MODULE', vulnerable: false, severity: 'NONE' },
-      { id: 'dep-1', label: 'log4j-core:2.14.1', type: 'DEPENDENCY', vulnerable: true, severity: 'CRITICAL' },
-      { id: 'dep-2', label: 'spring-boot-starter:3.1.0', type: 'DEPENDENCY', vulnerable: false, severity: 'NONE' },
-      { id: 'dep-5', label: 'spring-boot-autoconfigure:3.1.0', type: 'DEPENDENCY', vulnerable: false, severity: 'NONE' },
-      { id: 'dep-3', label: 'snakeyaml:1.30', type: 'DEPENDENCY', vulnerable: true, severity: 'HIGH' },
-      { id: 'dep-4', label: 'jackson-databind:2.13.4.2', type: 'DEPENDENCY', vulnerable: true, severity: 'MEDIUM' },
-      { id: 'dep-6', label: 'slf4j-api:2.0.7', type: 'DEPENDENCY', vulnerable: false, severity: 'NONE' }
-    ],
-    edges: [
-      { source: 'mod-root', target: 'dep-1', relation: 'DIRECT' },
-      { source: 'mod-root', target: 'dep-2', relation: 'DIRECT' },
-      { source: 'mod-root', target: 'dep-6', relation: 'DIRECT' },
-      { source: 'dep-2', target: 'dep-4', relation: 'TRANSITIVE' },
-      { source: 'dep-2', target: 'dep-5', relation: 'TRANSITIVE' },
-      { source: 'dep-5', target: 'dep-3', relation: 'TRANSITIVE' }
-    ]
-  };
+  private readonly mockGraphResponse = MOCK_GRAPH_RESPONSE;
 
   constructor(private readonly http: HttpClient) {}
 
@@ -164,6 +84,19 @@ export class SecureGraphDataService {
       return of([...this.mockProjects]).pipe(delay(150));
     }
     return this.http.get<Proyecto[]>(`${this.baseUrl}/proyectos`);
+  }
+
+  getHistorial(proyectoId: number): Observable<AnalysisHistoryItem[]> {
+    if (this.useMockMode()) {
+      const target = this.mockProjects.find((p) => p.id === proyectoId);
+      const { components, vulnerabilities } = this.mockFindingsResponse.summary;
+      return of(
+        target?.ultimoAnalisisId
+          ? [{ id: target.ultimoAnalisisId, fechaAnalisis: target.createdAt, components, vulnerabilities }]
+          : []
+      ).pipe(delay(100));
+    }
+    return this.http.get<AnalysisHistoryItem[]>(`${this.baseUrl}/proyectos/${proyectoId}/analisis`);
   }
 
   crearProyecto(payload: CreateProyectoRequest): Observable<Proyecto> {

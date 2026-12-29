@@ -111,6 +111,7 @@ import { SecureGraphDataService } from './services/securegraph-data.service';
     }
     .mode-indicator {
       font-size: 0.75rem;
+      text-align: center;
       padding: 0.3rem 0.7rem;
       border-radius: 62rem;
       background: rgba(234, 179, 8, 0.15);
@@ -168,8 +169,39 @@ import { SecureGraphDataService } from './services/securegraph-data.service';
     }
     .workspace {
       flex: 1;
+      min-width: 0;
       padding: 1.75rem;
       overflow-y: auto;
+    }
+    @media (max-width: 48rem) {
+      .topbar {
+        height: auto;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+      }
+      .topbar-actions {
+        flex-wrap: wrap;
+      }
+      .main-container {
+        flex-direction: column;
+      }
+      .sidebar {
+        width: auto;
+        border-right: 0;
+        border-bottom: 0.0625rem solid var(--border-color);
+        padding: 0.75rem 1rem;
+      }
+      .nav-menu {
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .system-footer {
+        display: none;
+      }
+      .workspace {
+        padding: 1rem;
+      }
     }
   `]
 })

@@ -10,9 +10,11 @@ import {
   computeConnectedGraphSets,
   computeNodeDepthMap,
   computeRootInclusionPath,
+  describeHttpError,
   filterVulnerablePathsSubgraph,
   validateCycloneDxContent
 } from '../src/app/utils/securegraph-ui.utils.ts';
+import { MOCK_FINDINGS_RESPONSE, MOCK_GRAPH_RESPONSE } from '../src/app/services/securegraph-mock-data.ts';
 import type { FindingItem, GraphEdge, GraphNode } from '../src/app/models/securegraph.models.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,7 +32,7 @@ test('RF-02: validates official sample-maven-cyclonedx.json and extracts metadat
     assert.equal(result.preview.specVersion, '1.5');
     assert.equal(result.preview.rootComponent, 'facturacion-core-service');
     assert.equal(result.preview.componentsCount, 5);
-    assert.equal(result.preview.dependenciesCount, 6);
+    assert.equal(result.preview.dependenciesCount, 5);
   }
 });
 
@@ -57,18 +59,56 @@ test('RF-02: rejects non-json extensions, malformed json, and non-CycloneDX obje
   assert.equal(arrayRoot.valid, false);
 });
 
-test('RF-02: falls back to bom-ref and default specVersion when optional fields are omitted', () => {
-  const minimal = JSON.stringify({
-    bomFormat: 'CycloneDX',
-    metadata: { component: { 'bom-ref': 'pkg:maven/demo/app@1.0.0' } }
-  });
-  const res = validateCycloneDxContent('minimal-bom.json', minimal);
-  assert.equal(res.valid, true);
-  if (res.valid) {
-    assert.equal(res.preview.specVersion, '1.4');
-    assert.equal(res.preview.rootComponent, 'pkg:maven/demo/app@1.0.0');
-    assert.equal(res.preview.componentsCount, 0);
-    assert.equal(res.preview.dependenciesCount, 0);
+test('RF-02: accepts a minimal supported SBOM and rejects what the backend would reject', () => {
+  const component = { 'bom-ref': 'pkg:maven/demo/app@1.0.0' };
+  const validate = (content: object) => validateCycloneDxContent('bom.json', JSON.stringify(content));
+
+  const minimal = validate({ bomFormat: 'CycloneDX', specVersion: '1.6', metadata: { component } });
+  assert.equal(minimal.valid, true);
+  if (minimal.valid) {
+    assert.equal(minimal.preview.rootComponent, 'pkg:maven/demo/app@1.0.0');
+    assert.equal(minimal.preview.componentsCount, 0);
+    assert.equal(minimal.preview.dependenciesCount, 0);
+  }
+
+  for (const specVersion of [undefined, '1.1', '1.7']) {
+    const result = validate({ bomFormat: 'CycloneDX', specVersion, metadata: { component } });
+    assert.equal(result.valid, false);
+    if (!result.valid) assert.match(result.error, /Versión no admitida/);
+  }
+
+  const noRoot = validate({ bomFormat: 'CycloneDX', specVersion: '1.5' });
+  assert.equal(noRoot.valid, false);
+  if (!noRoot.valid) assert.match(noRoot.error, /componente raíz/);
+});
+
+test('RF-02: reports the server reason and distinguishes a lost connection', () => {
+  assert.equal(describeHttpError({ status: 503, error: { message: 'OSV caído' } }, 'x'), 'OSV caído');
+  assert.match(describeHttpError({ status: 0, error: {} }, 'x'), /No hay conexión/);
+  assert.equal(describeHttpError({ status: 500, error: null }, 'x'), 'x');
+});
+
+test('RF-06: keeps global ranks when a severity filter is active', () => {
+  const byScore = [...MOCK_FINDINGS_RESPONSE.findings].sort((a, b) => b.secureGraphScore - a.secureGraphScore);
+  const critical = computeComparedFindings(byScore, 'score', 'CRITICAL');
+  assert.deepEqual(critical.map((row) => [row.currentRank, row.otherRank]), [[1, 1], [3, 2]]);
+});
+
+test('RF-05: mock data follows the SecureGraph Score formula and matches its graph', () => {
+  const { findings, summary } = MOCK_FINDINGS_RESPONSE;
+  for (const f of findings) {
+    const scope = f.reasons.some((r) => r.includes('Alcance required')) ? 5 : 0;
+    const expected = (f.cvss! / 10) * (70 + 15 / f.depth! + (f.direct ? 10 : 0) + scope);
+    assert.ok(Math.abs(f.secureGraphScore - expected) <= 0.05 + 1e-9, `${f.component}: ${expected}`);
+  }
+  const { nodes, edges } = MOCK_GRAPH_RESPONSE;
+  const depths = computeNodeDepthMap(nodes, edges);
+  assert.equal(summary.components, nodes.length - 1);
+  assert.equal(summary.vulnerabilities, findings.length);
+  for (const f of findings) {
+    const node = nodes.find((n) => n.label === `${f.component.split(':')[1]}:${f.version}`);
+    assert.equal(node?.severity, f.severity);
+    assert.equal(depths.get(node!.id), f.depth);
   }
 });
 
@@ -259,15 +299,15 @@ test('Comparative Evaluation Suite: validates all CycloneDX sample fixtures and 
     },
     {
       id: 2,
-      vulnerabilityId: 'GHSA-rgv9-q543-rqg4',
-      cveId: 'CVE-2022-42003',
+      vulnerabilityId: 'GHSA-j3rv-43j4-c7qm',
+      cveId: 'CVE-2026-54512',
       component: 'com.fasterxml.jackson.core:jackson-databind',
       version: '2.13.4.2',
-      cvss: 7.5,
+      cvss: 8.1,
       severity: 'HIGH',
       direct: true,
       depth: 1,
-      secureGraphScore: 75.0,
+      secureGraphScore: 81.0,
       reasons: []
     },
     {

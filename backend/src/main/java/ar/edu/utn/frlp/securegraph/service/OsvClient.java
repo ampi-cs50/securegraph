@@ -12,6 +12,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -96,8 +97,17 @@ public class OsvClient {
             int status = exception.getStatusCode().value();
             throw new OsvException(status == 429 || status == 503 || status == 504, exception);
         } catch (RestClientException exception) {
-            throw new OsvException(false, exception);
+            throw new OsvException(isTimeout(exception), exception);
         }
+    }
+
+    private static boolean isTimeout(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SocketTimeoutException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Advisory readAdvisory(JsonNode entry) {

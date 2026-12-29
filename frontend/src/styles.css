@@ -56,6 +56,12 @@ body {
   color: #ffffff;
 }
 
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .btn-outline {
   background-color: transparent;
   border-color: var(--border-color);

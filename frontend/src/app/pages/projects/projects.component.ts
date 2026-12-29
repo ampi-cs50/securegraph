@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SecureGraphDataService } from '../../services/securegraph-data.service';
-import { Proyecto } from '../../models/securegraph.models';
+import { AnalysisHistoryItem, Proyecto } from '../../models/securegraph.models';
+import { describeHttpError } from '../../utils/securegraph-ui.utils';
 
 @Component({
   selector: 'app-projects',
@@ -71,7 +72,7 @@ import { Proyecto } from '../../models/securegraph.models';
                 <div class="project-info">
                   <h4>{{ proj.nombre }}</h4>
                   <p>{{ proj.descripcion || 'Sin descripción adicional' }}</p>
-                  <small>Análisis realizados: {{ proj.totalAnalisis }} | Creado: {{ proj.createdAt | date:'shortDate' }}</small>
+                  <small>Análisis realizados: {{ proj.totalAnalisis }} | Creado: {{ proj.createdAt | date:'dd/MM/yyyy' }}</small>
                 </div>
                 <div class="project-actions">
                   <a
@@ -81,6 +82,11 @@ import { Proyecto } from '../../models/securegraph.models';
                   >
                     Subir SBOM
                   </a>
+                  @if (proj.totalAnalisis > 0) {
+                    <button type="button" class="btn btn-outline" (click)="alternarHistorial(proj.id)">
+                      {{ historialAbierto() === proj.id ? 'Ocultar Historial' : 'Historial' }}
+                    </button>
+                  }
                   @if (proj.ultimoAnalisisId) {
                     <a
                       routerLink="/dashboard"
@@ -91,11 +97,25 @@ import { Proyecto } from '../../models/securegraph.models';
                     </a>
                   }
                 </div>
+                @if (historialAbierto() === proj.id) {
+                  <ul class="history-list">
+                    @for (item of historial(); track item.id) {
+                      <li>
+                        <a routerLink="/dashboard" [queryParams]="{ analysisId: item.id }">Análisis #{{ item.id }}</a>
+                        <span>{{ item.fechaAnalisis | date:'dd/MM/yyyy HH:mm' }}</span>
+                        <span>{{ item.components }} componentes</span>
+                        <span>{{ item.vulnerabilities }} hallazgos</span>
+                      </li>
+                    }
+                  </ul>
+                }
               </div>
             } @empty {
-              <div class="empty-state">
+              @if (!errorMessage()) {
+                <div class="empty-state">
                 No hay proyectos registrados todavía. Crea el primero desde el formulario para comenzar un análisis SBOM.
               </div>
+              }
             }
           </div>
         }
@@ -139,6 +159,7 @@ import { Proyecto } from '../../models/securegraph.models';
       gap: 0.5rem;
     }
     .char-counter {
+      white-space: nowrap;
       font-size: 0.72rem;
       color: #64748b;
     }
@@ -172,6 +193,7 @@ import { Proyecto } from '../../models/securegraph.models';
     }
     .project-item {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 1rem;
@@ -180,7 +202,25 @@ import { Proyecto } from '../../models/securegraph.models';
       border: 0.0625rem solid var(--border-color);
       border-radius: 0.5rem;
     }
+    .history-list {
+      flex-basis: 100%;
+      list-style: none;
+      border-top: 0.0625rem solid var(--border-color);
+      padding-top: 0.75rem;
+      font-size: 0.82rem;
+    }
+    .history-list li {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem 1.25rem;
+      padding: 0.25rem 0;
+      color: var(--text-secondary);
+    }
+    .history-list a {
+      color: var(--accent);
+    }
     .project-info {
+      flex: 1 1 16rem;
       min-width: 0;
     }
     .project-item p {
@@ -215,6 +255,9 @@ import { Proyecto } from '../../models/securegraph.models';
         flex-direction: column;
         align-items: flex-start;
       }
+      .project-info {
+        flex: none;
+      }
     }
   `]
 })
@@ -226,6 +269,9 @@ export class ProjectsComponent implements OnInit {
   readonly submitting = signal<boolean>(false);
   readonly successMessage = signal<string>('');
   readonly errorMessage = signal<string>('');
+
+  readonly historialAbierto = signal<number | null>(null);
+  readonly historial = signal<AnalysisHistoryItem[]>([]);
 
   nombre = '';
   descripcion = '';
@@ -242,12 +288,27 @@ export class ProjectsComponent implements OnInit {
         this.proyectos.set(lista);
         this.loading.set(false);
       },
-      error: () => {
+      error: (error) => {
         this.loading.set(false);
         this.errorMessage.set(
-          'No se pudo obtener el listado de proyectos. Verifica que el backend esté activo o cambia a Modo Mock.'
+          describeHttpError(error, 'No se pudo obtener el listado de proyectos.')
         );
       }
+    });
+  }
+
+  alternarHistorial(proyectoId: number): void {
+    if (this.historialAbierto() === proyectoId) {
+      this.historialAbierto.set(null);
+      return;
+    }
+    this.dataService.getHistorial(proyectoId).subscribe({
+      next: (lista) => {
+        this.historial.set(lista);
+        this.historialAbierto.set(proyectoId);
+      },
+      error: (error) =>
+        this.errorMessage.set(describeHttpError(error, 'No se pudo obtener el historial de análisis.'))
     });
   }
 
@@ -269,10 +330,10 @@ export class ProjectsComponent implements OnInit {
           this.successMessage.set(`Proyecto "${creado.nombre}" registrado correctamente.`);
           this.cargarProyectos();
         },
-        error: () => {
+        error: (error) => {
           this.submitting.set(false);
           this.errorMessage.set(
-            'Error al registrar el proyecto. Verifica los datos ingresados o la conexión con el servidor.'
+            describeHttpError(error, 'No se pudo registrar el proyecto.')
           );
         }
       });

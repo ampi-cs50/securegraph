@@ -1,5 +1,8 @@
 server:
   port: ${SERVER_PORT:8080}
+  tomcat:
+    # Lee el cuerpo completo de una carga rechazada para poder responder 413 en lugar de cortar la conexión.
+    max-swallow-size: 50MB
 
 spring:
   application:

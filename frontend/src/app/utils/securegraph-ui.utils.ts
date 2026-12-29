@@ -9,6 +9,20 @@ export interface SbomPreviewMetadata {
   dependenciesCount: number;
 }
 
+export const MAX_SBOM_BYTES = 15 * 1024 * 1024;
+
+const SUPPORTED_SPEC_VERSIONS = ['1.2', '1.3', '1.4', '1.5', '1.6'];
+
+/** Prefiere el motivo que informa el servidor; status 0 indica que no hubo respuesta. */
+export function describeHttpError(error: unknown, fallback: string): string {
+  const response = error as { status?: number; error?: { message?: unknown } | null } | null;
+  if (response?.status === 0) {
+    return 'No hay conexión con el servidor. Verifica que el backend esté activo o cambia a Modo Mock.';
+  }
+  const message = response?.error?.message;
+  return typeof message === 'string' && message.trim() ? message : fallback;
+}
+
 export type SbomValidationResult =
   | { valid: true; preview: SbomPreviewMetadata }
   | { valid: false; error: string };
@@ -50,7 +64,20 @@ export function validateCycloneDxContent(
       };
     }
 
-    const specVersion = String(content.specVersion || '1.4');
+    const specVersion = String(content.specVersion ?? '');
+    if (!SUPPORTED_SPEC_VERSIONS.includes(specVersion)) {
+      return {
+        valid: false,
+        error: `Versión no admitida: el archivo declara specVersion "${specVersion || 'ausente'}" y se admiten las versiones 1.2 a 1.6.`
+      };
+    }
+    if (!content.metadata?.component) {
+      return {
+        valid: false,
+        error:
+          'Falta el componente raíz: el SBOM debe incluir "metadata.component" para ubicar el proyecto en el grafo.'
+      };
+    }
     const components = Array.isArray(content.components) ? content.components : [];
     const dependencies = Array.isArray(content.dependencies) ? content.dependencies : [];
     const rootComponent =
@@ -66,7 +93,11 @@ export function validateCycloneDxContent(
         serialNumber: content.serialNumber,
         rootComponent,
         componentsCount: components.length,
-        dependenciesCount: dependencies.length
+        dependenciesCount: dependencies.reduce(
+          (total: number, entry: { dependsOn?: unknown }) =>
+            total + (Array.isArray(entry?.dependsOn) ? new Set(entry.dependsOn).size : 0),
+          0
+        )
       }
     };
   } catch {
@@ -78,9 +109,11 @@ export function validateCycloneDxContent(
   }
 }
 
+/** Los puestos se calculan sobre todos los hallazgos; el filtro de severidad solo oculta filas. */
 export function computeComparedFindings(
   items: FindingItem[],
-  activeCriterion: 'score' | 'cvss'
+  activeCriterion: 'score' | 'cvss',
+  severity = ''
 ): ComparedFinding[] {
   if (items.length === 0) return [];
 
@@ -111,7 +144,7 @@ export function computeComparedFindings(
       otherRank,
       rankDelta: otherRank - currentRank
     };
-  });
+  }).filter((row) => !severity || row.item.severity === severity);
 }
 
 export function filterVulnerablePathsSubgraph(

@@ -37,7 +37,9 @@ securegraph/
 │   ├── git-workflow.md       # Convenciones de ramas, commits semánticos y Pull Requests
 │   └── entregables/          # Documentación académica (Guías 002, 003 y 004)
 ├── samples/                  # Archivos SBOM CycloneDX JSON de prueba
-│   └── sample-maven-cyclonedx.json
+│   ├── sample-maven-cyclonedx.json               # Lote A
+│   ├── ordenes-api-inversion-cyclonedx.json      # Lote B
+│   └── inventario-limpio-cyclonedx.json          # Lote C, sin vulnerabilidades
 ├── docker-compose.yml        # Entorno local reproducible (PostgreSQL 16)
 ├── .env.example              # Plantilla de variables de entorno
 └── README.md
@@ -68,8 +70,8 @@ mvn spring-boot:run
 ```
 
 * El servidor HTTP iniciará en `http://localhost:8080`.
-* Flyway ejecutará automáticamente el esquema inicial definido en [`V1__init_schema.sql`](./backend/src/main/resources/db/migration/V1__init_schema.sql).
-* Verificación de estado del servicio: `GET http://localhost:8080/api/health` (respuesta esperada: `{"status":"UP"}`).
+* Flyway aplicará automáticamente las migraciones V1 a V5, a partir de [`V1__init_schema.sql`](./backend/src/main/resources/db/migration/V1__init_schema.sql).
+* Verificación de estado del servicio: `GET http://localhost:8080/api/health` (la respuesta incluye `"status":"UP"`).
 
 ### 3. Frontend (Angular 17+)
 
@@ -77,7 +79,7 @@ mvn spring-boot:run
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm start
 ```
 

@@ -105,9 +105,9 @@
   <!-- 5. Capa de Exposición REST (Controladores) -->
   <g filter="url(#shadow)">
     <rect x="85" y="466" width="380" height="68" rx="7" fill="#ffffff" stroke="#059669" stroke-width="1.8"/>
-    <text x="275" y="488" fill="#065f46" font-size="13" font-weight="800" text-anchor="middle">5.1 ProyectoController</text>
+    <text x="275" y="488" fill="#065f46" font-size="13" font-weight="800" text-anchor="middle">5.1 ProyectoController y SbomController</text>
     <text x="275" y="506" fill="#334155" font-size="11" font-family="monospace" text-anchor="middle">GET/POST /api/proyectos</text>
-    <text x="275" y="522" fill="#334155" font-size="11" font-family="monospace" text-anchor="middle">POST /api/proyectos/{id}/analisis</text>
+    <text x="275" y="522" fill="#334155" font-size="11" font-family="monospace" text-anchor="middle">GET/POST /api/proyectos/{id}/analisis</text>
   </g>
 
   <g filter="url(#shadow)">
@@ -129,7 +129,7 @@
     <rect x="510" y="560" width="805" height="66" rx="7" fill="#ffffff" stroke="#047857" stroke-width="2.2"/>
     <rect x="510" y="560" width="805" height="22" rx="7" fill="#047857"/>
     <text x="912" y="575" fill="#ffffff" font-size="11.5" font-weight="800" text-anchor="middle">6. MOTOR DE ANÁLISIS, INTEGRACIÓN OSV Y PRIORIZACIÓN EXPLICABLE (RF-03 / RF-04 / RF-05)</text>
-    <text x="912" y="597" fill="#0f172a" font-size="13" font-weight="800" text-anchor="middle">AnalisisService (service/AnalisisService.java)</text>
+    <text x="912" y="597" fill="#0f172a" font-size="11.5" font-weight="800" text-anchor="middle">SbomImportService · VulnerabilityScanService · OsvClient · DependencyGraphService · SecureGraphScoreEngine · AnalisisService</text>
     <text x="912" y="615" fill="#475569" font-size="11" text-anchor="middle">Parser CycloneDX JSON · Cliente HTTP OSV · Algoritmo determinista SecureGraph Score (0-100) y generación de razones</text>
   </g>
 
@@ -157,7 +157,7 @@
     <rect x="85" y="786" width="805" height="92" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="2"/>
     <rect x="85" y="786" width="805" height="26" rx="8" fill="#6d28d9"/>
     <text x="487" y="803" fill="#ffffff" font-size="12.5" font-weight="800" text-anchor="middle">BASE DE DATOS RELACIONAL — PostgreSQL 16 (Contenedor Docker securegraph-postgres · Puerto 5432)</text>
-    <text x="487" y="829" fill="#0f172a" font-size="13" font-weight="700" text-anchor="middle">Esquema Versionado con Flyway (V1__init_schema.sql) — 5 Tablas Relacionales</text>
+    <text x="487" y="829" fill="#0f172a" font-size="13" font-weight="700" text-anchor="middle">Esquema Versionado con Flyway (migraciones V1 a V5) — 5 Tablas Relacionales</text>
     <text x="487" y="849" fill="#475569" font-size="11.5" text-anchor="middle">Tablas: proyecto · analisis · componente · relacion_dependencia · hallazgo_vulnerabilidad</text>
     <text x="487" y="867" fill="#6d28d9" font-size="11" font-weight="700" text-anchor="middle">Recorrido de caminos y cálculo de profundidad topológica mediante consultas SQL recursivas (WITH RECURSIVE)</text>
   </g>

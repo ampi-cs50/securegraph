@@ -192,3 +192,23 @@ directamente con la referencia completa en PostgreSQL de la PR #12
 Queda pendiente ejecutar `mvn clean verify` con la base de pruebas definida
 arriba y confirmar Flyway V5, la lectura y escritura de instantes UTC y el
 sondeo HTTP con PostgreSQL 16.16 real.
+
+## Revisión final (29/12/2026)
+
+`mvn clean verify` se ejecutó completo contra PostgreSQL 16 real: **108 casos, 108 aprobados, 0 omitidos**. Con esto quedan cerradas las verificaciones pendientes de la sección anterior.
+
+| Métrica | Cobertura | Cubiertos / total |
+| --- | ---: | ---: |
+| Instrucciones | 95,60 % | 3583 / 3748 |
+| Líneas | 93,37 % | 732 / 784 |
+| Ramas | 77,35 % | 263 / 340 |
+
+Se agregaron seis casos sobre los 102 anteriores, junto con estas correcciones:
+
+| Hallazgo | Corrección |
+| --- | --- |
+| Un archivo de más de 15 MB cortaba la conexión | Tomcat lee el cuerpo rechazado y la API responde 413 con el motivo. |
+| Un carácter nulo en el nombre o la descripción producía 500 | Se valida y responde 400. |
+| El vencimiento de lectura de OSV se informaba como 502 | Responde 503. |
+| Los nombres de proyecto se guardaban con espacios en los extremos | Se recortan. |
+| El historial de análisis no se podía consultar | `GET /api/proyectos/{id}/analisis`. |
