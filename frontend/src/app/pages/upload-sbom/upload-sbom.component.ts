@@ -4,7 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SecureGraphDataService } from '../../services/securegraph-data.service';
 import { Proyecto } from '../../models/securegraph.models';
-import { SbomPreviewMetadata, validateCycloneDxContent } from '../../utils/securegraph-ui.utils';
+import {
+  MAX_SBOM_BYTES,
+  SbomPreviewMetadata,
+  describeHttpError,
+  validateCycloneDxContent
+} from '../../utils/securegraph-ui.utils';
 
 @Component({
   selector: 'app-upload-sbom',
@@ -18,7 +23,9 @@ import { SbomPreviewMetadata, validateCycloneDxContent } from '../../utils/secur
         (<code>cyclonedx-maven-plugin</code>) para extraer las dependencias directas y transitivas.
       </p>
 
-      @if (proyectos().length === 0) {
+      @if (projectsError()) {
+        <div class="alert alert-error projects-error">{{ projectsError() }}</div>
+      } @else if (proyectos().length === 0) {
         <div class="alert alert-warning">
           <span>No se encontraron proyectos registrados en el sistema.</span>
           <a routerLink="/proyectos" class="btn btn-outline btn-sm">Registrar un Proyecto</a>
@@ -242,6 +249,9 @@ import { SbomPreviewMetadata, validateCycloneDxContent } from '../../utils/secur
       align-items: center;
       gap: 0.75rem;
     }
+    .projects-error {
+      margin-bottom: 1rem;
+    }
     .alert-warning {
       background: rgba(234, 179, 8, 0.12);
       border: 0.0625rem solid rgba(234, 179, 8, 0.4);
@@ -282,17 +292,24 @@ export class UploadSbomComponent implements OnInit {
   readonly sbomPreview = signal<SbomPreviewMetadata | null>(null);
   readonly uploading = signal<boolean>(false);
   readonly errorMessage = signal<string>('');
+  readonly projectsError = signal<string>('');
   readonly isDragging = signal<boolean>(false);
 
   ngOnInit(): void {
     const queryProyectoId = Number(this.route.snapshot.queryParamMap.get('proyectoId'));
-    this.dataService.getProyectos().subscribe((lista) => {
-      this.proyectos.set(lista);
-      if (queryProyectoId && lista.some((p) => p.id === queryProyectoId)) {
-        this.selectedProjectId.set(queryProyectoId);
-      } else if (lista.length > 0) {
-        this.selectedProjectId.set(lista[0].id);
-      }
+    this.dataService.getProyectos().subscribe({
+      next: (lista) => {
+        this.proyectos.set(lista);
+        if (queryProyectoId && lista.some((p) => p.id === queryProyectoId)) {
+          this.selectedProjectId.set(queryProyectoId);
+        } else if (lista.length > 0) {
+          this.selectedProjectId.set(lista[0].id);
+        }
+      },
+      error: (error) =>
+        this.projectsError.set(
+          describeHttpError(error, 'No se pudo obtener el listado de proyectos.')
+        )
     });
   }
 
@@ -322,6 +339,8 @@ export class UploadSbomComponent implements OnInit {
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0] ?? null;
+    // Permite volver a elegir el mismo archivo después de corregirlo.
+    input.value = '';
     if (file) {
       this.validarYProcesarSeleccion(file);
     }
@@ -336,6 +355,11 @@ export class UploadSbomComponent implements OnInit {
       this.errorMessage.set(
         'Extensión inválida: El archivo debe tener extensión .json y responder al formato CycloneDX.'
       );
+      return;
+    }
+
+    if (file.size > MAX_SBOM_BYTES) {
+      this.errorMessage.set('El archivo supera el tamaño máximo permitido de 15 MB.');
       return;
     }
 
@@ -357,27 +381,25 @@ export class UploadSbomComponent implements OnInit {
     reader.readAsText(file);
   }
 
-    procesarArchivo(): void {
-      const file = this.selectedFile();
-      const projectId = this.selectedProjectId();
-      if(!file || !projectId || this.uploading()) return;
+  procesarArchivo(): void {
+    const file = this.selectedFile();
+    const projectId = this.selectedProjectId();
+    if (!file || !projectId || this.uploading()) return;
 
     this.uploading.set(true);
-        this.errorMessage.set('');
+    this.errorMessage.set('');
 
-        this.dataService.subirSbom(projectId, file).subscribe({
-          next: (response) => {
-            this.uploading.set(false);
-            this.router.navigate(['/dashboard'], {
-              queryParams: { analysisId: response.analysisId }
-            });
-          },
-          error: () => {
-            this.uploading.set(false);
-            this.errorMessage.set(
-              'Error de comunicación con el servidor al procesar el archivo SBOM. Verifica que el backend esté activo o activa el Modo Mock.'
-            );
-          }
+    this.dataService.subirSbom(projectId, file).subscribe({
+      next: (response) => {
+        this.uploading.set(false);
+        this.router.navigate(['/dashboard'], {
+          queryParams: { analysisId: response.analysisId }
         });
+      },
+      error: (error) => {
+        this.uploading.set(false);
+        this.errorMessage.set(describeHttpError(error, 'No se pudo procesar el archivo SBOM.'));
       }
-    }
+    });
+  }
+}

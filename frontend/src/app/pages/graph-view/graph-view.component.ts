@@ -8,6 +8,7 @@ import {
   computeConnectedGraphSets,
   computeNodeDepthMap,
   computeRootInclusionPath,
+  describeHttpError,
   filterVulnerablePathsSubgraph
 } from '../../utils/securegraph-ui.utils';
 
@@ -85,7 +86,7 @@ interface DepthColumnHeader {
           [class.btn-outline]="filterMode() !== 'vulnerable-paths'"
           (click)="cambiarFiltro('vulnerable-paths')"
         >
-          Solo Rutas Vulnerables ({{ vulnerableCount() }})
+          Solo Rutas Vulnerables
         </button>
       </div>
 
@@ -97,8 +98,8 @@ interface DepthColumnHeader {
           [ngModel]="searchQuery()"
           (ngModelChange)="onSearchChange($event)"
         />
-        @if (selectedNode()) {
-          <button type="button" class="btn btn-outline btn-sm" (click)="limpiarSeleccion()">
+        @if (selectedNode() || filterMode() !== 'all' || searchQuery()) {
+          <button type="button" class="btn btn-outline btn-sm" (click)="verGrafoCompleto()">
             Ver Grafo Completo
           </button>
         }
@@ -831,11 +832,9 @@ export class GraphViewComponent implements OnInit {
         this.analysisId.set(resolvedId);
         this.cargarGrafo();
       },
-      error: () => {
+      error: (error) => {
         this.loading.set(false);
-        this.errorMessage.set(
-          'No se pudo obtener el grafo de dependencias. Verifica que el backend esté activo o cambia a Modo Mock.'
-        );
+        this.errorMessage.set(describeHttpError(error, 'No se pudo obtener el grafo de dependencias.'));
       }
     });
   }
@@ -856,11 +855,9 @@ export class GraphViewComponent implements OnInit {
         this.selectedNodeId.set(firstVuln?.id ?? graph.nodes[0]?.id ?? null);
         this.loading.set(false);
       },
-      error: () => {
+      error: (error) => {
         this.loading.set(false);
-        this.errorMessage.set(
-          'No se pudo obtener el grafo de dependencias. Verifica que el backend esté activo o cambia a Modo Mock.'
-        );
+        this.errorMessage.set(describeHttpError(error, 'No se pudo obtener el grafo de dependencias.'));
       }
     });
   }
@@ -870,8 +867,10 @@ export class GraphViewComponent implements OnInit {
     this.selectedNodeId.set(nodeId);
   }
 
-  limpiarSeleccion(): void {
+  verGrafoCompleto(): void {
     this.selectedNodeId.set(null);
+    this.filterMode.set('all');
+    this.searchQuery.set('');
   }
 
   onCanvasBackgroundClick(event: MouseEvent): void {

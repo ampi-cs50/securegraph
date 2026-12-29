@@ -16,6 +16,13 @@ export interface Proyecto {
   totalAnalisis: number;
 }
 
+export interface AnalysisHistoryItem {
+  id: number;
+  fechaAnalisis: string;
+  components: number;
+  vulnerabilities: number;
+}
+
 export interface CreateProyectoRequest {
   nombre: string;
   descripcion: string;

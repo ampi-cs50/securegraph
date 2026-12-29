@@ -7,7 +7,8 @@ import { AnalysisSummary, FindingItem, ReportResponse } from '../../models/secur
 import {
   ComparedFinding,
   buildReportExportFilename,
-  computeComparedFindings
+  computeComparedFindings,
+  describeHttpError
 } from '../../utils/securegraph-ui.utils';
 
 @Component({
@@ -248,12 +249,11 @@ import {
               <th>Relación / Nivel</th>
               <th [class.active-col]="ordenActual() === 'cvss'">CVSS</th>
               <th [class.active-col]="ordenActual() === 'score'">SecureGraph Score</th>
-              <th>Explicación de Factores</th>
             </tr>
           </thead>
           <tbody>
             @for (row of comparedFindings(); track row.item.id) {
-              <tr [class.row-shifted]="row.rankDelta !== 0">
+              <tr class="finding-row" [class.row-shifted]="row.rankDelta !== 0">
                 <td>
                   <div class="rank-cell">
                     <strong class="rank-number">#{{ row.currentRank }}</strong>
@@ -296,7 +296,10 @@ import {
                 <td [class.active-cell]="ordenActual() === 'score'">
                   <span class="score-pill">{{ row.item.secureGraphScore | number:'1.1-1' }} / 100</span>
                 </td>
-                <td>
+              </tr>
+              <tr class="reasons-row" [class.row-shifted]="row.rankDelta !== 0">
+                <td colspan="7">
+                  <strong class="reasons-title">Explicación de factores</strong>
                   <ul class="reasons-list">
                     @for (reason of row.item.reasons; track reason) {
                       <li>{{ reason }}</li>
@@ -574,7 +577,21 @@ import {
       border-radius: 0.375rem;
       font-weight: 700;
     }
+    .finding-row td {
+      border-bottom: 0;
+      padding-bottom: 0.35rem;
+    }
+    .reasons-row td {
+      padding-top: 0;
+    }
+    .reasons-title {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+    }
     .reasons-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(16rem, 1fr));
+      gap: 0.1rem 1.75rem;
       padding-left: 1.1rem;
       color: #cbd5e1;
       font-size: 0.8rem;
@@ -646,7 +663,7 @@ export class DashboardComponent implements OnInit {
   );
 
   readonly comparedFindings = computed<ComparedFinding[]>(() =>
-    computeComparedFindings(this.findings(), this.ordenActual())
+    computeComparedFindings(this.findings(), this.ordenActual(), this.filtroSeveridad())
   );
 
   readonly reorderedCount = computed(
@@ -673,11 +690,9 @@ export class DashboardComponent implements OnInit {
         this.analysisId = resolvedId;
         this.cargarDatos();
       },
-      error: () => {
+      error: (error) => {
         this.loading.set(false);
-        this.errorMessage.set(
-          'No se pudieron obtener los hallazgos del análisis. Verifica que el backend esté activo o cambia a Modo Mock.'
-        );
+        this.errorMessage.set(describeHttpError(error, 'No se pudieron obtener los hallazgos del análisis.'));
       }
     });
   }
@@ -688,18 +703,16 @@ export class DashboardComponent implements OnInit {
     this.noAnalysisAvailable.set(false);
     this.errorMessage.set('');
     this.dataService
-      .getHallazgos(this.analysisId, this.ordenActual(), this.filtroSeveridad())
+      .getHallazgos(this.analysisId, this.ordenActual())
       .subscribe({
         next: (resp) => {
           this.summary.set(resp.summary);
           this.findings.set(resp.findings);
           this.loading.set(false);
         },
-        error: () => {
+        error: (error) => {
           this.loading.set(false);
-          this.errorMessage.set(
-            'No se pudieron obtener los hallazgos del análisis. Verifica que el backend esté activo o cambia a Modo Mock.'
-          );
+          this.errorMessage.set(describeHttpError(error, 'No se pudieron obtener los hallazgos del análisis.'));
         }
       });
   }
@@ -712,7 +725,6 @@ export class DashboardComponent implements OnInit {
 
   cambiarSeveridad(sev: string): void {
     this.filtroSeveridad.set(sev);
-    this.cargarDatos();
   }
 
   alternarSeveridad(sev: string): void {
@@ -749,10 +761,10 @@ export class DashboardComponent implements OnInit {
         this.lastExportedReport.set({ filename, report: reporte, formattedJson });
         this.exporting.set(false);
       },
-      error: () => {
+      error: (error) => {
         this.exporting.set(false);
         this.exportError.set(
-          'No se pudo generar el informe técnico JSON. Verifica la conexión con el servidor o intenta nuevamente.'
+          describeHttpError(error, 'No se pudo generar el informe técnico JSON.')
         );
       }
     });
